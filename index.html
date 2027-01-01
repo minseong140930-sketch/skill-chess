@@ -6,6 +6,83 @@
   <title>3D Skill Chess — Royal FPS Arena</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, addDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    let db = null;
+    let auth = null;
+    let cloudUser = null;
+    let cloudUnsub = null;
+    const seenEventIds = new Set();
+
+    async function ensureCloudAuth() {
+      if (cloudUser) return cloudUser;
+      try {
+        if (typeof __firebase_config === 'undefined') return null;
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        cloudUser = auth.currentUser;
+        return cloudUser;
+      } catch (err) {
+        console.error('Cloud auth failed:', err);
+        return null;
+      }
+    }
+
+    window.__cloudRoom = {
+      isReady() { return !!cloudUser && !!db; },
+      async connect(roomCode, onEvent) {
+        this.disconnect();
+        const user = await ensureCloudAuth();
+        if (!user || !db || !roomCode) return false;
+        const colRef = collection(db, 'artifacts', appId, 'public', 'data', `room_${roomCode}`);
+        cloudUnsub = onSnapshot(colRef, (snap) => {
+          const added = [];
+          snap.docChanges().forEach((ch) => {
+            if (ch.type !== 'added') return;
+            if (seenEventIds.has(ch.doc.id)) return;
+            seenEventIds.add(ch.doc.id);
+            const data = ch.doc.data();
+            if (data) added.push(data);
+          });
+          added.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+          added.forEach((ev) => onEvent(ev));
+        }, (err) => {
+          console.error('Cloud room snapshot error:', err);
+        });
+        return true;
+      },
+      disconnect() {
+        if (cloudUnsub) {
+          cloudUnsub();
+          cloudUnsub = null;
+        }
+        seenEventIds.clear();
+      },
+      async send(roomCode, msg) {
+        const user = await ensureCloudAuth();
+        if (!user || !db || !roomCode) return false;
+        try {
+          const colRef = collection(db, 'artifacts', appId, 'public', 'data', `room_${roomCode}`);
+          await addDoc(colRef, { ...msg, uid: user.uid, ts: msg.ts || Date.now() });
+          return true;
+        } catch (err) {
+          console.error('Cloud send error:', err);
+          return false;
+        }
+      }
+    };
+  </script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
     * { box-sizing: border-box; user-select: none; }
@@ -1452,7 +1529,16 @@
         },
         startPolling() {
           this.stopPolling();
-          if (!this.relayBaseUrl || !state.roomCode) return;
+          if (!state.roomCode) return;
+          if (window.__cloudRoom) {
+            window.__cloudRoom.connect(state.roomCode, (ev) => {
+              if (!ev || ev.senderId === this.clientId) return;
+              if (ev.ts && ev.ts < this.lastSeq) return;
+              if (ev.ts) this.lastSeq = Math.max(this.lastSeq, ev.ts);
+              this.handleMessage(ev);
+            });
+          }
+          if (!this.relayBaseUrl) return;
           const url = `${this.relayBaseUrl}/rooms/${encodeURIComponent(state.roomCode)}/events.json`;
           this.pollTimer = setInterval(async () => {
             try {
@@ -1472,6 +1558,9 @@
           }, 700);
         },
         stopPolling() {
+          if (window.__cloudRoom) {
+            window.__cloudRoom.disconnect();
+          }
           if (this.pollTimer) {
             clearInterval(this.pollTimer);
             this.pollTimer = null;
@@ -1530,6 +1619,9 @@
             localStorage.setItem(key, JSON.stringify(msg));
             setTimeout(() => { try { localStorage.removeItem(key); } catch (_) {} }, 6000);
           } catch (_) {}
+          if (window.__cloudRoom) {
+            window.__cloudRoom.send(state.roomCode, msg);
+          }
           if (this.relayBaseUrl) {
             const postUrl = `${this.relayBaseUrl}/rooms/${encodeURIComponent(state.roomCode)}/events.json`;
             fetch(postUrl, {
@@ -2989,6 +3081,8 @@
           if (e.button === 2) firePlayerAttack(true);
           return;
         }
+        // Skip synthetic mousedown fired right after a mobile touch tap so selection doesn't instantly toggle off
+        if (Date.now() - lastBoardTouchTime < 450) return;
         handleBoardPickAt(e.clientX, e.clientY);
       });
 
@@ -3205,9 +3299,20 @@
 
       // Keep board tap selection clean without conflicting with HUD buttons
       let boardTouchStart = null;
+      let lastBoardTouchTime = 0;
       renderer.domElement.addEventListener('touchstart', e => {
         if (state.phase !== 'board' || !e.touches[0]) return;
         boardTouchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }, { passive: true });
+      renderer.domElement.addEventListener('touchend', e => {
+        if (state.phase !== 'board' || !boardTouchStart || !e.changedTouches[0]) return;
+        const t = e.changedTouches[0];
+        const moved = Math.hypot(t.clientX - boardTouchStart.x, t.clientY - boardTouchStart.y);
+        boardTouchStart = null;
+        if (moved < 14) {
+          lastBoardTouchTime = Date.now();
+          handleBoardPickAt(t.clientX, t.clientY);
+        }
       }, { passive: true });
       renderer.domElement.addEventListener('touchend', e => {
         if (state.phase !== 'board' || !boardTouchStart || !e.changedTouches[0]) return;
@@ -3297,9 +3402,7 @@
         roomSync.startPolling();
         syncWaitingRoomPermissions();
         document.getElementById('room-code-display').textContent = state.roomCode;
-        document.getElementById('room-status-text').textContent = roomSync.relayBaseUrl
-          ? '친구가 코드를 입력해 입장하기를 기다리는 중...'
-          : '친구가 코드를 입력해 입장하기를 기다리는 중... (다른 기기 동기화용 릴레이 URL 미설정)';
+        document.getElementById('room-status-text').textContent = '실시간 클라우드 방 생성 완료! 친구가 코드를 입력해 입장하기를 기다리는 중...';
         setLobbyStep('waiting');
       };
       document.getElementById('btn-simulate-friend').onclick = () => {
