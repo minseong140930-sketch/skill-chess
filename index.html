@@ -878,6 +878,7 @@
           document.getElementById('danger-vignette').style.opacity = '0';
           document.getElementById('combo-badge')?.classList.remove('active');
           clearDuelCountdown();
+          if (typeof viewModelGroup !== 'undefined') viewModelGroup.visible = false;
         }
         updateTouchHud();
         updateTurnBadge();
@@ -1685,6 +1686,30 @@
             // Remote player reports their duel outcome; invert for local perspective
             const remoteWon = !!msg.payload?.playerWon;
             endArenaDuel(!remoteWon, true);
+          }
+          if (msg.type === 'duel_state') {
+            if (!state.duel || !msg.payload) return;
+            const { x, z, hp, maxHp } = msg.payload;
+            if (typeof x === 'number' && typeof z === 'number') {
+              state.duel.remoteTargetPos = new THREE.Vector3(x, 0, z);
+            }
+            if (typeof hp === 'number') {
+              state.duel.p2Hp = Math.max(0, Math.min(state.duel.p2MaxHp, hp));
+              updateArenaHpBars();
+            }
+            if (typeof maxHp === 'number' && maxHp > 0) {
+              state.duel.p2MaxHp = maxHp;
+            }
+          }
+          if (msg.type === 'duel_hit') {
+            if (!state.duel || !msg.payload) return;
+            const dmg = Number(msg.payload.dmg) || 0;
+            if (dmg > 0 && !state.godMode) {
+              state.duel.p1Hp = Math.max(0, state.duel.p1Hp - dmg);
+              updateArenaHpBars();
+              spawnDamagePopup(dmg, !!msg.payload.isCrit, false);
+              camShake = Math.max(camShake, 0.25);
+            }
           }
         }
       };
@@ -2611,13 +2636,25 @@
 
       function endArenaDuel(playerWon, fromRemote = false) {
         const d = state.duel;
-        if (!d) return;
+        if (!d || d.ended) return;
+        d.ended = true;
         const localSide = state.mode === 'friend' ? state.playerSide : 'w';
         if (!fromRemote && state.mode === 'friend') {
           roomSync.send('duel_end', { playerWon });
         }
 
+        clearDuelCountdown();
+        kingSlamAnim = null;
+        pawnChargeAnim = null;
+        viewKick = 0;
+        camShake = 0;
+        if (activeMeleeSlash) { vfxGroup.remove(activeMeleeSlash.mesh); activeMeleeSlash = null; }
+        while (projectiles.length) { vfxGroup.remove(projectiles.pop().mesh); }
+        while (burstParticles.length) { vfxGroup.remove(burstParticles.pop().mesh); }
+        while (shockRings.length) { vfxGroup.remove(shockRings.pop().mesh); }
+
         if (d.enemyMesh) scene.remove(d.enemyMesh);
+        if (typeof viewModelGroup !== 'undefined') viewModelGroup.visible = false;
         if (d.bystanderStates) {
           d.bystanderStates.forEach(bs => {
             bs.piece.mesh.position.copy(bs.pos);
@@ -2758,6 +2795,7 @@
 
       function buildViewModel(pieceType, accentColor) {
         viewModelGroup.clear();
+        viewModelGroup.visible = true;
         const bladeMat = new THREE.MeshStandardMaterial({ color: accentColor, emissive: accentColor, emissiveIntensity: 0.6, metalness: 0.86, roughness: 0.18 });
         const hiltMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.75, roughness: 0.28 });
         const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.18 });
@@ -2825,6 +2863,7 @@
             const dirToEnemy = enemyCenter.clone().sub(d.p1Pos).setY(0).normalize();
             if (dist < 5.6 && forward.dot(dirToEnemy) > 0.2) {
               d.p2Hp -= dmg;
+              if (state.mode === 'friend') roomSync.send('duel_hit', { dmg, isCrit });
               spawnBurst(enemyCenter, isCrit ? 0xfde047 : stats.color, isCrit ? 18 : 12, 7.0);
               updateArenaHpBars();
               triggerHitmarker();
@@ -3317,13 +3356,6 @@
           handleBoardPickAt(t.clientX, t.clientY);
         }
       }, { passive: true });
-      renderer.domElement.addEventListener('touchend', e => {
-        if (state.phase !== 'board' || !boardTouchStart || !e.changedTouches[0]) return;
-        const t = e.changedTouches[0];
-        const moved = Math.hypot(t.clientX - boardTouchStart.x, t.clientY - boardTouchStart.y);
-        boardTouchStart = null;
-        if (moved < 14) handleBoardPickAt(t.clientX, t.clientY);
-      }, { passive: true });
 
       // Lobby & modal wiring
       function syncGameModeButtons() {
@@ -3728,6 +3760,19 @@
           d.p1Pos.x = Math.max(-boardBound, Math.min(boardBound, d.p1Pos.x));
           d.p1Pos.z = Math.max(-boardBound, Math.min(boardBound, d.p1Pos.z));
 
+          if (state.mode === 'friend') {
+            d.syncTimer = (d.syncTimer || 0) - dt;
+            if (d.syncTimer <= 0) {
+              d.syncTimer = 0.08;
+              roomSync.send('duel_state', {
+                x: Number(d.p1Pos.x.toFixed(2)),
+                z: Number(d.p1Pos.z.toFixed(2)),
+                hp: Math.round(d.p1Hp),
+                maxHp: Math.round(d.p1MaxHp)
+              });
+            }
+          }
+
           const enrage = (d.p2Hp / d.p2MaxHp) <= 0.4 ? 1.32 : 1.0;
           const diffCfg = {
             easy:       { speed: 5.2, atkCd: 1.8,  skillCd: 6.0, dodgeCd: 4.5, dmgScale: 0.72 },
@@ -3812,6 +3857,9 @@
               }
             }
           } else {
+            if (d.remoteTargetPos) {
+              d.p2Pos.lerp(d.remoteTargetPos, Math.min(1, dt * 14));
+            }
             d.enemyMesh.position.copy(d.p2Pos);
             d.enemyMesh.lookAt(d.p1Pos.x, 0, d.p1Pos.z);
           }
@@ -3872,6 +3920,7 @@
             if (p.fromPlayer) {
               if (p.mesh.position.distanceTo(state.duel.p2Pos.clone().add(new THREE.Vector3(0, 1.5, 0))) < 2.2) {
                 state.duel.p2Hp -= p.dmg;
+                if (state.mode === 'friend') roomSync.send('duel_hit', { dmg: p.dmg, isCrit: p.isCrit });
                 spawnBurst(p.mesh.position, p.isCrit ? 0xfde047 : p.color, p.isCrit ? 18 : 14, 6.5);
                 updateArenaHpBars(); triggerHitmarker(); registerHitCombo(p.isCrit); spawnDamagePopup(p.dmg, p.isCrit, true); hit = true;
               }
