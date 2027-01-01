@@ -245,7 +245,7 @@
         </div>
         <button id="btn-open-shop" type="button" class="btn-obsidian px-4 py-2 rounded-xl">상점 열기</button>
         <button id="btn-open-bag" type="button" class="btn-obsidian px-4 py-2 rounded-xl">가방</button>
-        <button id="btn-open-mobile-cfg" type="button" class="btn-obsidian px-4 py-2 rounded-xl">모바일 설정</button>
+        <button id="btn-open-mobile-cfg" type="button" class="btn-obsidian px-4 py-2 rounded-xl">설정</button>
       </div>
 
       <!-- Lobby step 1 -->
@@ -269,7 +269,7 @@
         <button data-back="mode" class="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-sm font-semibold">뒤로가기</button>
       </div>
 
-      <!-- AI difficulty -->
+      <!-- AI difficulty & game mode -->
       <div id="lobby-step-ai" class="hidden space-y-3">
         <div class="text-sm font-bold text-amber-200">AI 난이도 선택</div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -277,6 +277,13 @@
           <button data-ai="normal" class="ai-diff py-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 font-bold text-sm">보통</button>
           <button data-ai="hard" class="ai-diff py-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 font-bold text-sm">어려움</button>
           <button data-ai="impossible" class="ai-diff py-3 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 font-bold text-sm">불가능</button>
+        </div>
+        <div class="pt-2 space-y-2">
+          <div class="text-xs font-extrabold tracking-widest text-amber-200/80 uppercase">모드 설정</div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" data-game-mode="normal" class="mode-toggle-btn py-2.5 rounded-xl border text-xs font-black bg-amber-400 text-slate-950 border-amber-300">일반 모드</button>
+            <button type="button" data-game-mode="roguelike" class="mode-toggle-btn py-2.5 rounded-xl border text-xs font-black bg-slate-900/75 text-slate-200 border-white/15">로그라이크 모드</button>
+          </div>
         </div>
         <button data-back="host" class="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-sm font-semibold">뒤로가기</button>
       </div>
@@ -286,6 +293,13 @@
         <div class="text-xs uppercase tracking-widest text-slate-400">방 코드 (4자리 영숫자)</div>
         <div id="room-code-display" class="text-4xl font-black tracking-[0.35em] text-amber-300 bg-slate-950/70 py-3 rounded-2xl border border-amber-400/35">----</div>
         <div id="room-status-text" class="text-sm text-sky-200">친구가 코드를 입력해 입장하기를 기다리는 중...</div>
+        <div class="space-y-2 text-left">
+          <div class="text-xs font-extrabold tracking-widest text-amber-200/80 uppercase text-center">모드 설정</div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" data-game-mode="normal" class="mode-toggle-btn py-2.5 rounded-xl border text-xs font-black bg-amber-400 text-slate-950 border-amber-300">일반 모드</button>
+            <button type="button" data-game-mode="roguelike" class="mode-toggle-btn py-2.5 rounded-xl border text-xs font-black bg-slate-900/75 text-slate-200 border-white/15">로그라이크 모드</button>
+          </div>
+        </div>
         <div class="flex gap-3">
           <button id="btn-simulate-friend" class="flex-1 py-3 rounded-xl bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/40 font-bold text-sm">친구 입장 시뮬레이션</button>
           <button id="btn-start-friend-game" class="btn-gold flex-1 py-3 rounded-xl text-sm">게임 시작</button>
@@ -305,12 +319,11 @@
       </div>
     </div>
   </div>
-
-  <!-- Mobile settings modal -->
+  <!-- Settings modal -->
   <div id="mobile-cfg-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
     <div class="glass w-full max-w-sm rounded-3xl p-6 space-y-4">
       <div class="flex items-center justify-between">
-        <h2 class="text-xl font-black text-amber-300">모바일 설정</h2>
+        <h2 class="text-xl font-black text-amber-300">설정</h2>
         <button id="btn-close-mobile-cfg-x" type="button" class="text-slate-400 hover:text-white font-bold">✕</button>
       </div>
       <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-900/75 border border-white/10 text-sm">
@@ -334,6 +347,7 @@
         </div>
         <input id="mobile-sens-range" type="range" min="0.5" max="2.2" step="0.1" value="1.0" class="w-full accent-amber-400" />
       </div>
+      <button id="btn-open-admin-from-cfg" type="button" class="w-full py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/45 font-bold text-sm text-rose-200">어드민 패널 열기</button>
       <button id="btn-close-mobile-cfg" type="button" class="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 font-bold text-sm">닫기</button>
     </div>
   </div>
@@ -470,6 +484,13 @@
       <div id="combo-text" class="text-lg font-black text-white">0 HIT</div>
     </div>
 
+    <!-- Duel start countdown overlay -->
+    <div id="duel-countdown" class="hidden fixed inset-0 z-40 flex items-center justify-center pointer-events-none">
+      <div id="duel-countdown-text" class="text-7xl sm:text-8xl font-black tracking-tight text-amber-300 drop-shadow-[0_10px_32px_rgba(0,0,0,0.9)] transition-transform duration-150">
+        3
+      </div>
+    </div>
+
     <div class="fixed top-5 left-1/2 -translate-x-1/2 w-[min(92vw,680px)] glass px-5 py-3.5 rounded-2xl space-y-2.5">
       <div class="flex items-center justify-between text-xs font-extrabold">
         <span id="p1-label" class="text-sky-300">아군 기물</span>
@@ -521,9 +542,33 @@
     </div>
   </div>
 
+  <!-- Roguelike Lucky Box 3-Card Draft Modal -->
+  <div id="roguelike-card-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+    <div class="glass w-full max-w-3xl rounded-3xl p-6 sm:p-7 space-y-5 border border-amber-400/45">
+      <div class="text-center space-y-1">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/40 text-amber-200 text-xs font-black tracking-widest uppercase">
+          Roguelike Lucky Box
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-black text-amber-300">행운의 카드 3장 중 1개 선택</h2>
+        <p id="roguelike-collector-info" class="text-xs sm:text-sm text-slate-300">럭키 박스를 획득한 기물에 즉시 적용됩니다.</p>
+      </div>
+      <div id="roguelike-card-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-3.5"></div>
+      <div id="roguelike-promo-picker" class="hidden p-4 rounded-2xl bg-slate-900/90 border border-amber-400/50 space-y-3 text-center">
+        <div class="text-sm font-black text-amber-200">전설 카드 「프로모션」 — 변신할 기물을 선택하세요</div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <button type="button" data-promo-type="q" class="promo-choice-btn btn-gold py-2.5 rounded-xl text-sm">퀸 (Q)</button>
+          <button type="button" data-promo-type="r" class="promo-choice-btn btn-obsidian py-2.5 rounded-xl text-sm font-bold">룩 (R)</button>
+          <button type="button" data-promo-type="b" class="promo-choice-btn btn-obsidian py-2.5 rounded-xl text-sm font-bold">비숍 (B)</button>
+          <button type="button" data-promo-type="n" class="promo-choice-btn btn-obsidian py-2.5 rounded-xl text-sm font-bold">나이트 (N)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     (function () {
       const TILE_SIZE = 2.2;
+      const SAVE_KEY = 'royal_fps_chess_save_v1';
       const PIECE_STATS = {
         p: { name: '폰', hp: 115, atk: 19, skill: '돌진창', cd: 3.2, color: 0x38bdf8, ranged: false },
         r: { name: '룩', hp: 205, atk: 32, skill: '대지해머', cd: 4.4, color: 0xf97316, ranged: false },
@@ -570,14 +615,54 @@
         { key: 'critDmg', name: '치명타 데미지 강화', desc: '치명타 배율 +22% / Lv', baseCost: 480, stepCost: 320, maxLv: 7 }
       ];
 
+      // 30 Roguelike Lucky Box cards (includes Legendary "프로모션" immediate promotion)
+      const ROGUELIKE_CARDS = [
+        { id: 'promotion', name: '프로모션', rarity: 'LEGEND', color: '#facc15', desc: '막판 도달 없이 럭키 박스를 먹은 기물을 즉시 퀸·룩·비숍·나이트 중 하나로 변신시킵니다.' },
+        { id: 'royal_blood', name: '왕실의 피', rarity: 'LEGEND', color: '#f59e0b', desc: '획득한 기물의 최대 체력 +65% 및 공격력 +35% 영구 강화.' },
+        { id: 'twin_strike', name: '쌍둥이 일격', rarity: 'LEGEND', color: '#fb7185', desc: '결투 평타 데미지 +40% 및 치명타 확률 +18%.' },
+        { id: 'chrono_overdrive', name: '시간 가속', rarity: 'LEGEND', color: '#38bdf8', desc: '결투 스킬 쿨타임 -35% 및 이동속도 +22%.' },
+        { id: 'archmage_edict', name: '대마도사 칙령', rarity: 'LEGEND', color: '#c084fc', desc: '결투 스킬 데미지 +55% 및 시작 시 1회 보호막.' },
+        { id: 'mine_sovereign', name: '지뢰 군주', rarity: 'EPIC', color: '#f97316', desc: '즉시 적 진영 근처 빈 칸 2곳에 강화 지뢰를 설치합니다.' },
+        { id: 'obsidian_bastion', name: '흑요석 요새', rarity: 'EPIC', color: '#60a5fa', desc: '즉시 빈 칸 1곳에 방벽을 세우고 아군 전체 체력 +30.' },
+        { id: 'frost_cataclysm', name: '서리 파동', rarity: 'EPIC', color: '#06b6d4', desc: '즉시 적 진영 빈 칸 2곳에 빙결 함정을 설치합니다.' },
+        { id: 'gold_rush', name: '황금 약탈', rarity: 'EPIC', color: '#fde047', desc: '즉시 +260G 획득 및 획득 기물 공격력 +20%.' },
+        { id: 'vampiric_edge', name: '흡혈 검날', rarity: 'EPIC', color: '#f43f5e', desc: '결투 공격 시 피해량의 일부만큼 체력 회복 (체감 +25%).' },
+        { id: 'berserker_oath', name: '광전사 서약', rarity: 'EPIC', color: '#ef4444', desc: '획득 기물 공격력 +45% (단, 방어력 소폭 감소).' },
+        { id: 'aegis_ward', name: '이지스 결계', rarity: 'EPIC', color: '#34d399', desc: '획득 기물 최대 체력 +50% 및 즉시 +45 회복.' },
+        { id: 'crit_mastery', name: '급소 통달', rarity: 'EPIC', color: '#fbbf24', desc: '치명타 확률 +15%, 치명타 피해 배율 +35%.' },
+        { id: 'blitz_stride', name: '전격 보폭', rarity: 'RARE', color: '#22d3ee', desc: '결투 이동속도 +18%, 회피 쿨타임 -25%.' },
+        { id: 'iron_plating', name: '강화 장갑', rarity: 'RARE', color: '#94a3b8', desc: '획득 기물 최대 체력 +35%.' },
+        { id: 'keen_blade', name: '예리한 칼날', rarity: 'RARE', color: '#fb923c', desc: '획득 기물 공격력 +25%.' },
+        { id: 'quick_cast', name: '신속 영창', rarity: 'RARE', color: '#818cf8', desc: '결투 스킬 쿨타임 -20%.' },
+        { id: 'arc_bolt', name: '연쇄 번개', rarity: 'RARE', color: '#a78bfa', desc: '결투 스킬 데미지 +30%.' },
+        { id: 'treasure_hound', name: '보물 사냥꾼', rarity: 'RARE', color: '#eab308', desc: '즉시 +150G 획득.' },
+        { id: 'field_medic', name: '야전 의무병', rarity: 'RARE', color: '#4ade80', desc: '아군 기물 전체 체력 +40 회복.' },
+        { id: 'sniper_scope', name: '정밀 조준경', rarity: 'RARE', color: '#e879f9', desc: '치명타 확률 +12%.' },
+        { id: 'heavy_impact', name: '중량 충격', rarity: 'RARE', color: '#f87171', desc: '치명타 데미지 배율 +25%.' },
+        { id: 'scout_boots', name: '정찰화', rarity: 'COMMON', color: '#cbd5e1', desc: '결투 이동속도 +12%.' },
+        { id: 'leather_vest', name: '가죽 조끼', rarity: 'COMMON', color: '#a3e635', desc: '획득 기물 최대 체력 +20%.' },
+        { id: 'whetstone', name: '숫돌', rarity: 'COMMON', color: '#fcd34d', desc: '획득 기물 공격력 +15%.' },
+        { id: 'mana_bead', name: '마나 구슬', rarity: 'COMMON', color: '#7dd3fc', desc: '결투 스킬 쿨타임 -12%.' },
+        { id: 'coin_pouch', name: '동전 주머니', rarity: 'COMMON', color: '#fde68a', desc: '즉시 +90G 획득.' },
+        { id: 'bandage_kit', name: '응급 붕대', rarity: 'COMMON', color: '#86efac', desc: '획득 기물 체력 +35 회복.' },
+        { id: 'lucky_clover', name: '행운의 클로버', rarity: 'COMMON', color: '#6ee7b7', desc: '치명타 확률 +6%.' },
+        { id: 'duelist_spark', name: '결투의 불꽃', rarity: 'COMMON', color: '#fda4af', desc: '결투 평타 데미지 +18%.' }
+      ];
+
       const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
 
       const state = {
         phase: 'lobby',
         mode: 'ai',
+        gameMode: 'normal', // 'normal' | 'roguelike'
         aiDiff: 'normal',
         roomCode: '',
         turn: 'w',
+        turnCount: 0,
+        luckyBoxes: new Map(),
+        draftQueue: [],
+        activeDraft: null,
+        draftBonus: { dmgMult: 1, skillDmgMult: 1, skillCdMult: 1, moveSpdMult: 1, critChance: 0, critDmgMult: 0 },
         gold: 500,
         upgrades: { blade: false, focus: false, armor: false },
         statLevels: {
@@ -602,6 +687,119 @@
         safeGpu: true,
         mobileSens: 1.0
       };
+
+      // Persist gold, upgrades, stat levels, bag, formations, and settings safely.
+      function saveProgress() {
+        try {
+          const payload = {
+            gold: state.gold,
+            upgrades: state.upgrades,
+            statLevels: state.statLevels,
+            bag: state.bag,
+            equippedOverrides: state.equippedOverrides,
+            touchHud: state.touchHud,
+            safeGpu: state.safeGpu,
+            mobileSens: state.mobileSens
+          };
+          localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+        } catch (_) {}
+      }
+
+      function loadProgress() {
+        try {
+          const raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return;
+          const data = JSON.parse(raw);
+          if (!data || typeof data !== 'object') return;
+          if (typeof data.gold === 'number' && Number.isFinite(data.gold)) state.gold = Math.max(0, Math.floor(data.gold));
+          if (data.upgrades && typeof data.upgrades === 'object') {
+            state.upgrades.blade = !!data.upgrades.blade;
+            state.upgrades.focus = !!data.upgrades.focus;
+            state.upgrades.armor = !!data.upgrades.armor;
+          }
+          if (data.statLevels && typeof data.statLevels === 'object') {
+            STAT_UPGRADE_DEFS.forEach(def => {
+              const lv = Number(data.statLevels[def.key]);
+              if (Number.isFinite(lv)) state.statLevels[def.key] = Math.max(0, Math.min(def.maxLv, Math.floor(lv)));
+            });
+          }
+          if (data.bag && typeof data.bag === 'object') {
+            const cleanBag = {};
+            Object.entries(data.bag).forEach(([k, v]) => {
+              const cnt = Math.floor(Number(v) || 0);
+              if (cnt > 0 && SPECIAL_PIECES[parseBagKey(k).id]) cleanBag[k] = cnt;
+            });
+            state.bag = cleanBag;
+          }
+          if (data.equippedOverrides && typeof data.equippedOverrides === 'object') {
+            const cleanEq = {};
+            Object.entries(data.equippedOverrides).forEach(([slot, eq]) => {
+              if (slot !== 'k' && PIECE_STATS[slot] && eq && SPECIAL_PIECES[eq.id]) {
+                cleanEq[slot] = { id: eq.id, star: Math.max(0, Math.floor(Number(eq.star) || 0)) };
+              }
+            });
+            state.equippedOverrides = cleanEq;
+          }
+          if (typeof data.touchHud === 'boolean') state.touchHud = data.touchHud;
+          if (typeof data.safeGpu === 'boolean') state.safeGpu = data.safeGpu;
+          if (typeof data.mobileSens === 'number' && Number.isFinite(data.mobileSens)) {
+            state.mobileSens = Math.max(0.5, Math.min(2.2, data.mobileSens));
+          }
+        } catch (_) {}
+      }
+
+      function syncUpgradeButtonsUI() {
+        document.querySelectorAll('.shop-buy').forEach(btn => {
+          const key = btn.dataset.upgrade;
+          const cost = Number(btn.dataset.cost);
+          if (state.upgrades[key]) {
+            btn.textContent = '보유중';
+            btn.disabled = true;
+            btn.classList.remove('btn-gold');
+            btn.classList.add('bg-emerald-500/30', 'text-emerald-200');
+          } else {
+            btn.textContent = `${cost}G`;
+            btn.disabled = false;
+            btn.classList.add('btn-gold');
+            btn.classList.remove('bg-emerald-500/30', 'text-emerald-200');
+          }
+        });
+      }
+
+      function setPhase(nextPhase) {
+        state.phase = nextPhase;
+        clearTimeout(state.aiTimer);
+        state.aiTimer = null;
+
+        const isLobby = nextPhase === 'lobby';
+        const isBoard = nextPhase === 'board';
+        const isArena = nextPhase === 'arena';
+
+        boardGroup.visible = isLobby || isBoard || isArena;
+        piecesGroup.visible = isLobby || isBoard || isArena;
+        arenaGroup.visible = false;
+
+        document.getElementById('lobby-overlay').classList.toggle('hidden', !isLobby);
+        document.getElementById('board-hud').classList.toggle('hidden', !isBoard);
+        document.getElementById('arena-hud').classList.toggle('hidden', !isArena);
+        if (nextPhase !== 'gameover') {
+          document.getElementById('gameover-modal').classList.add('hidden');
+        }
+        if (!isBoard) {
+          state.selected = null;
+          state.boardSkillMode = null;
+          clearHighlights();
+          document.getElementById('floating-hp-layer').innerHTML = '';
+        }
+        if (!isArena) {
+          document.getElementById('crack-overlay').style.opacity = '0';
+          document.getElementById('danger-vignette').style.opacity = '0';
+          document.getElementById('combo-badge')?.classList.remove('active');
+          clearDuelCountdown();
+        }
+        updateTouchHud();
+        updateTurnBadge();
+      }
 
       const wrap = document.getElementById('canvas-wrap');
       const scene = new THREE.Scene();
@@ -659,7 +857,14 @@
 
       function updateTouchHud() {
         const hud = document.getElementById('mobile-touch-hud');
-        if (hud) hud.classList.toggle('hidden', !(state.phase === 'arena' && state.touchHud));
+        const showArenaHud = state.phase === 'arena' && state.touchHud;
+        if (hud) {
+          hud.classList.toggle('hidden', !showArenaHud);
+          hud.style.display = showArenaHud ? '' : 'none';
+        }
+        if (!showArenaHud && typeof resetAllTouchInputs === 'function') {
+          resetAllTouchInputs();
+        }
       }
 
       function applyGpuSettings() {
@@ -676,13 +881,14 @@
 
       function getCombatBonuses() {
         const s = state.statLevels;
-        const dmgMult = (state.upgrades.blade ? 1.25 : 1.0) * (1 + s.dmg * 0.15);
+        const db = state.draftBonus || {};
+        const dmgMult = (state.upgrades.blade ? 1.25 : 1.0) * (1 + s.dmg * 0.15) * (db.dmgMult || 1);
         const atkCdMult = Math.max(0.35, 1 - s.atkSpd * 0.08);
-        const moveSpdMult = 1 + s.moveSpd * 0.10;
-        const skillCdMult = Math.max(0.35, (state.upgrades.focus ? 0.75 : 1.0) * (1 - s.skillCd * 0.09));
-        const skillDmgMult = (state.upgrades.blade ? 1.25 : 1.0) * (1 + s.skillDmg * 0.20);
-        const critChance = Math.min(0.85, 0.08 + s.critChance * 0.08);
-        const critDmgMult = 1.6 + s.critDmg * 0.22;
+        const moveSpdMult = (1 + s.moveSpd * 0.10) * (db.moveSpdMult || 1);
+        const skillCdMult = Math.max(0.35, (state.upgrades.focus ? 0.75 : 1.0) * (1 - s.skillCd * 0.09) * (db.skillCdMult || 1));
+        const skillDmgMult = (state.upgrades.blade ? 1.25 : 1.0) * (1 + s.skillDmg * 0.20) * (db.skillDmgMult || 1);
+        const critChance = Math.min(0.9, 0.08 + s.critChance * 0.08 + (db.critChance || 0));
+        const critDmgMult = 1.6 + s.critDmg * 0.22 + (db.critDmgMult || 0);
         return { dmgMult, atkCdMult, moveSpdMult, skillCdMult, skillDmgMult, critChance, critDmgMult };
       }
 
@@ -753,6 +959,7 @@
               state.gold -= cost;
               state.statLevels[def.key] = lv + 1;
               syncGoldUI();
+              saveProgress();
               showToast(`${def.name} Lv.${lv + 1} 강화 완료!`);
             };
           } else {
@@ -827,6 +1034,7 @@
                 state.pendingEquipKey = null;
                 document.getElementById('bag-equip-panel').classList.add('hidden');
                 renderBagUI();
+                saveProgress();
                 showToast(`${labels[slot]} 전체가 ${SPECIAL_PIECES[id].name} ★${star}(으)로 장착되었습니다!`);
               };
             } else {
@@ -910,6 +1118,7 @@
               const nextKey = getBagKey(id, star + 1);
               state.bag[nextKey] = (state.bag[nextKey] || 0) + 1;
               renderBagUI();
+              saveProgress();
               showToast(`합성 성공! ${def.name} ★${star + 1} 획득!`);
             };
             row.querySelector('[data-action="equip"]').onclick = () => {
@@ -943,6 +1152,7 @@
         state.bag[bKey] = (state.bag[bKey] || 0) + 1;
         syncGoldUI();
         renderBagUI();
+        saveProgress();
 
         const resEl = document.getElementById('gacha-result');
         if (resEl) {
@@ -957,6 +1167,221 @@
         state.mines.clear();
         state.walls.forEach(w => piecesGroup.remove(w.mesh));
         state.walls.clear();
+        state.luckyBoxes.forEach(b => piecesGroup.remove(b.mesh));
+        state.luckyBoxes.clear();
+      }
+
+      function spawnLuckyBoxOnBoard() {
+        if (state.gameMode !== 'roguelike') return;
+        const emptyCells = [];
+        for (let r = 2; r <= 5; r++) {
+          for (let c = 0; c < 8; c++) {
+            const key = `${r},${c}`;
+            if (!state.board[r][c] && !state.walls.has(key) && !state.mines.has(key) && !state.luckyBoxes.has(key)) {
+              emptyCells.push([r, c]);
+            }
+          }
+        }
+        if (!emptyCells.length) return;
+        const [r, c] = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+        const key = `${r},${c}`;
+        const boxGroup = new THREE.Group();
+        const boxMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(1.05, 1.05, 1.05),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 0.65, metalness: 0.75, roughness: 0.2 })
+        );
+        boxMesh.position.y = 0.75;
+        const ribbon = new THREE.Mesh(
+          new THREE.BoxGeometry(1.14, 0.22, 1.14),
+          new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.35 })
+        );
+        ribbon.position.y = 0.75;
+        boxGroup.add(boxMesh, ribbon);
+        const pos = getGridWorldPos(r, c);
+        boxGroup.position.copy(pos);
+        piecesGroup.add(boxGroup);
+        state.luckyBoxes.set(key, { r, c, mesh: boxGroup });
+        showToast(`럭키 박스가 (${r + 1},${c + 1}) 칸에 떨어졌습니다!`);
+      }
+
+      function rollThreeLuckyCards() {
+        const legend = ROGUELIKE_CARDS.find(c => c.id === 'promotion');
+        const pool = ROGUELIKE_CARDS.filter(c => c.id !== 'promotion');
+        const picked = [];
+        // Guarantee promotion appears regularly in roguelike drafts so players can test it reliably
+        if (legend && Math.random() < 0.45) picked.push(legend);
+        while (picked.length < 3 && pool.length) {
+          const idx = Math.floor(Math.random() * pool.length);
+          const cand = pool.splice(idx, 1)[0];
+          if (!picked.some(p => p.id === cand.id)) picked.push(cand);
+        }
+        return picked;
+      }
+
+      function openNextRoguelikeDraft() {
+        if (state.activeDraft || !state.draftQueue.length) return;
+        const entry = state.draftQueue.shift();
+        state.activeDraft = entry;
+        const modal = document.getElementById('roguelike-card-modal');
+        const grid = document.getElementById('roguelike-card-grid');
+        const promoPicker = document.getElementById('roguelike-promo-picker');
+        const info = document.getElementById('roguelike-collector-info');
+        if (!modal || !grid) return;
+
+        promoPicker.classList.add('hidden');
+        const collectorName = PIECE_STATS[entry.piece.type]?.name || '기물';
+        info.textContent = `럭키 박스를 획득한 ${entry.piece.color === 'w' ? '백' : '흑'} ${collectorName}에게 적용할 카드를 고르세요.`;
+        grid.innerHTML = '';
+
+        entry.cards.forEach((card, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'p-4 rounded-2xl bg-slate-900/85 hover:bg-slate-800 border text-left space-y-2 transition flex flex-col justify-between';
+          btn.style.borderColor = card.color;
+          btn.innerHTML = `
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-[11px] font-black">
+                <span class="text-slate-400">CARD ${idx + 1}</span>
+                <span class="px-2 py-0.5 rounded-full bg-white/10" style="color:${card.color}">${card.rarity}</span>
+              </div>
+              <div class="text-lg font-black" style="color:${card.color}">${card.name}</div>
+              <div class="text-xs text-slate-300 leading-relaxed">${card.desc}</div>
+            </div>
+            <div class="pt-2 text-[11px] font-extrabold text-amber-300">선택하기 →</div>
+          `;
+          btn.onclick = () => applyRoguelikeCard(entry, card);
+          grid.appendChild(btn);
+        });
+        modal.classList.remove('hidden');
+      }
+
+      function closeRoguelikeDraftModal() {
+        state.activeDraft = null;
+        document.getElementById('roguelike-card-modal')?.classList.add('hidden');
+        document.getElementById('roguelike-promo-picker')?.classList.add('hidden');
+        if (state.draftQueue.length) {
+          openNextRoguelikeDraft();
+        } else {
+          scheduleAiTurn();
+        }
+      }
+
+      function applyRoguelikeCard(entry, card) {
+        const piece = entry.piece;
+        if (card.id === 'promotion') {
+          const promoPicker = document.getElementById('roguelike-promo-picker');
+          promoPicker.classList.remove('hidden');
+          promoPicker.querySelectorAll('.promo-choice-btn').forEach(btn => {
+            btn.onclick = () => {
+              const targetType = btn.dataset.promoType || 'q';
+              piece.type = targetType;
+              piece.specialId = null;
+              piece.maxHp = Math.max(piece.maxHp, PIECE_STATS[targetType].hp);
+              piece.hp = piece.maxHp;
+              const pos = piece.mesh.position.clone();
+              piecesGroup.remove(piece.mesh);
+              const newMesh = createPieceMesh(targetType, piece.color);
+              newMesh.position.copy(pos);
+              piecesGroup.add(newMesh);
+              piece.mesh = newMesh;
+              spawnShockRing(pos, 0xfacc15, 2.8);
+              showToast(`전설 프로모션 발동! ${PIECE_STATS[targetType].name}(으)로 즉시 변신했습니다!`);
+              closeRoguelikeDraftModal();
+            };
+          });
+          return;
+        }
+
+        if (card.id === 'royal_blood') {
+          piece.maxHp = Math.round(piece.maxHp * 1.65);
+          piece.hp = piece.maxHp;
+          state.draftBonus.dmgMult *= 1.35;
+        } else if (card.id === 'twin_strike') {
+          state.draftBonus.dmgMult *= 1.4;
+          state.draftBonus.critChance += 0.18;
+        } else if (card.id === 'chrono_overdrive') {
+          state.draftBonus.skillCdMult *= 0.65;
+          state.draftBonus.moveSpdMult *= 1.22;
+        } else if (card.id === 'archmage_edict') {
+          state.draftBonus.skillDmgMult *= 1.55;
+        } else if (card.id === 'mine_sovereign') {
+          const spots = [[3, 3], [4, 4], [2, 5], [5, 2]];
+          let placed = 0;
+          for (const [sr, sc] of spots) {
+            if (!state.board[sr][sc] && placed < 2) { placeMineAt(sr, sc, piece.color, 4, 'mine'); placed++; }
+          }
+        } else if (card.id === 'obsidian_bastion') {
+          for (let r = 3; r <= 4; r++) for (let c = 0; c < 8; c++) {
+            if (!state.board[r][c] && !state.walls.has(`${r},${c}`)) { placeWallAt(r, c); r = 99; break; }
+          }
+          for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+            const p = state.board[r][c];
+            if (p && p.color === piece.color) p.hp = Math.min(p.maxHp, p.hp + 30);
+          }
+        } else if (card.id === 'frost_cataclysm') {
+          const spots = [[3, 2], [4, 5], [2, 3], [5, 4]];
+          let placed = 0;
+          for (const [sr, sc] of spots) {
+            if (!state.board[sr][sc] && placed < 2) { placeMineAt(sr, sc, piece.color, 2, 'frost'); placed++; }
+          }
+        } else if (card.id === 'gold_rush') {
+          state.gold += 260;
+          state.draftBonus.dmgMult *= 1.2;
+          syncGoldUI(); saveProgress();
+        } else if (card.id === 'vampiric_edge') {
+          piece.hp = Math.min(piece.maxHp, piece.hp + 45);
+          state.draftBonus.dmgMult *= 1.25;
+        } else if (card.id === 'berserker_oath') {
+          state.draftBonus.dmgMult *= 1.45;
+        } else if (card.id === 'aegis_ward') {
+          piece.maxHp = Math.round(piece.maxHp * 1.5);
+          piece.hp = Math.min(piece.maxHp, piece.hp + 45);
+        } else if (card.id === 'crit_mastery') {
+          state.draftBonus.critChance += 0.15;
+          state.draftBonus.critDmgMult += 0.35;
+        } else if (card.id === 'blitz_stride') {
+          state.draftBonus.moveSpdMult *= 1.18;
+        } else if (card.id === 'iron_plating') {
+          piece.maxHp = Math.round(piece.maxHp * 1.35);
+          piece.hp = Math.min(piece.maxHp, piece.hp + 30);
+        } else if (card.id === 'keen_blade') {
+          state.draftBonus.dmgMult *= 1.25;
+        } else if (card.id === 'quick_cast') {
+          state.draftBonus.skillCdMult *= 0.8;
+        } else if (card.id === 'arc_bolt') {
+          state.draftBonus.skillDmgMult *= 1.3;
+        } else if (card.id === 'treasure_hound') {
+          state.gold += 150; syncGoldUI(); saveProgress();
+        } else if (card.id === 'field_medic') {
+          for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+            const p = state.board[r][c];
+            if (p && p.color === piece.color) p.hp = Math.min(p.maxHp, p.hp + 40);
+          }
+        } else if (card.id === 'sniper_scope') {
+          state.draftBonus.critChance += 0.12;
+        } else if (card.id === 'heavy_impact') {
+          state.draftBonus.critDmgMult += 0.25;
+        } else if (card.id === 'scout_boots') {
+          state.draftBonus.moveSpdMult *= 1.12;
+        } else if (card.id === 'leather_vest') {
+          piece.maxHp = Math.round(piece.maxHp * 1.2);
+          piece.hp = Math.min(piece.maxHp, piece.hp + 20);
+        } else if (card.id === 'whetstone') {
+          state.draftBonus.dmgMult *= 1.15;
+        } else if (card.id === 'mana_bead') {
+          state.draftBonus.skillCdMult *= 0.88;
+        } else if (card.id === 'coin_pouch') {
+          state.gold += 90; syncGoldUI(); saveProgress();
+        } else if (card.id === 'bandage_kit') {
+          piece.hp = Math.min(piece.maxHp, piece.hp + 35);
+        } else if (card.id === 'lucky_clover') {
+          state.draftBonus.critChance += 0.06;
+        } else if (card.id === 'duelist_spark') {
+          state.draftBonus.dmgMult *= 1.18;
+        }
+
+        showToast(`「${card.name}」 카드 적용!`);
+        closeRoguelikeDraftModal();
       }
 
       function placeMineAt(r, c, ownerColor, star = 0, kind = 'mine') {
@@ -1374,6 +1799,11 @@
         state.moveAnim = null;
         state.selected = null;
         state.turn = 'w';
+        state.turnCount = 0;
+        state.draftQueue = [];
+        state.activeDraft = null;
+        state.draftBonus = { dmgMult: 1, skillDmgMult: 1, skillCdMult: 1, moveSpdMult: 1, critChance: 0, critDmgMult: 0 };
+        document.getElementById('roguelike-card-modal')?.classList.add('hidden');
         state.boardSkillMode = null;
         clearBoardHazards();
         piecesGroup.clear();
@@ -1462,6 +1892,65 @@
             p.skillCd = Math.max(0, p.skillCd - 1);
           }
         }
+      }
+
+      // Schedule and execute AI (black) moves after a short pacing delay.
+      function scheduleAiTurn() {
+        clearTimeout(state.aiTimer);
+        state.aiTimer = null;
+        if (state.phase !== 'board' || state.mode !== 'ai' || state.turn !== 'b') return;
+        if (state.activeDraft || state.draftQueue.length > 0) return;
+
+        const delayByDiff = { easy: 680, normal: 520, hard: 380, impossible: 260 };
+        const delay = delayByDiff[state.aiDiff] || 520;
+
+        state.aiTimer = setTimeout(() => {
+          state.aiTimer = null;
+          if (state.phase !== 'board' || state.mode !== 'ai' || state.turn !== 'b' || state.moveAnim) return;
+          if (state.activeDraft || state.draftQueue.length > 0) return;
+
+          const candidates = [];
+          const pieceValues = { p: 10, n: 32, b: 34, r: 52, q: 95, k: 220 };
+
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              const piece = state.board[r][c];
+              if (!piece || piece.color !== 'b') continue;
+              const moves = getLegalMoves(r, c);
+              for (const [nr, nc] of moves) {
+                const target = state.board[nr][nc];
+                let score = (7 - r) * 1.4 + Math.random() * 6;
+                if (target && target.color === 'w') {
+                  score += (pieceValues[target.type] || 20) * 2.2;
+                }
+                if (state.gameMode === 'roguelike' && state.luckyBoxes.has(`${nr},${nc}`)) {
+                  score += 65;
+                }
+                const mine = state.mines.get(`${nr},${nc}`);
+                if (mine && mine.color !== 'b' && state.aiDiff !== 'easy') {
+                  score -= 120;
+                }
+                candidates.push({ fromR: r, fromC: c, toR: nr, toC: nc, score });
+              }
+            }
+          }
+
+          if (!candidates.length) {
+            tickBoardCooldowns('b');
+            state.turn = 'w';
+            updateTurnBadge();
+            return;
+          }
+
+          candidates.sort((a, b) => b.score - a.score);
+          const poolSize = state.aiDiff === 'easy'
+            ? Math.min(candidates.length, 6)
+            : state.aiDiff === 'normal'
+              ? Math.min(candidates.length, 3)
+              : 1;
+          const chosen = candidates[Math.floor(Math.random() * poolSize)];
+          beginBoardMove(chosen.fromR, chosen.fromC, chosen.toR, chosen.toC);
+        }, delay);
       }
 
       function clearHighlights() {
@@ -1672,6 +2161,10 @@
               state.board[fromR][fromC] = null;
             }
             showToast(mine.kind === 'frost' ? '빙결 함정 발동!' : (blastRadius ? '강화 지뢰 3×3 대폭발!' : '지뢰 폭발! 기물이 맵 밖으로 튕겨 나갔습니다.'));
+            tickBoardCooldowns(state.turn);
+            state.turn = state.turn === 'w' ? 'b' : 'w';
+            updateTurnBadge();
+            scheduleAiTurn();
             return;
           }
         }
@@ -1683,6 +2176,16 @@
         state.board[toR][toC] = attacker;
         state.board[fromR][fromC] = null;
         attacker.mesh.position.copy(getGridWorldPos(toR, toC));
+
+        const boxKey = `${toR},${toC}`;
+        let openedDraft = false;
+        if (state.gameMode === 'roguelike' && state.luckyBoxes.has(boxKey)) {
+          const box = state.luckyBoxes.get(boxKey);
+          piecesGroup.remove(box.mesh);
+          state.luckyBoxes.delete(boxKey);
+          state.draftQueue.push({ piece: attacker, cards: rollThreeLuckyCards() });
+          openedDraft = true;
+        }
 
         if (attacker.type === 'p' && !attacker.specialId && (toR === 0 || toR === 7)) {
           attacker.type = 'q';
@@ -1699,42 +2202,16 @@
         spawnShockRing(getGridWorldPos(toR, toC), PIECE_STATS[attacker.type].color, 1.9);
         tickBoardCooldowns(state.turn);
         state.turn = state.turn === 'w' ? 'b' : 'w';
+        state.turnCount += 1;
+        if (state.gameMode === 'roguelike' && state.turnCount % 3 === 0) {
+          spawnLuckyBoxOnBoard();
+        }
         updateTurnBadge();
-        scheduleAiTurn();
-      }
-
-      function scheduleAiTurn() {
-        clearTimeout(state.aiTimer);
-        state.aiTimer = null;
-        if (state.phase !== 'board' || state.mode !== 'ai' || state.turn !== 'b') return;
-
-        const delay = { easy: 850, normal: 650, hard: 480, impossible: 320 }[state.aiDiff] || 650;
-        state.aiTimer = setTimeout(() => {
-          state.aiTimer = null;
-          if (state.phase !== 'board' || state.mode !== 'ai' || state.turn !== 'b' || state.moveAnim) return;
-
-          const pieceValue = { p: 10, n: 32, b: 34, r: 52, q: 95, k: 999 };
-          const candidates = [];
-
-          for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
-            const piece = state.board[r][c];
-            if (!piece || piece.color !== 'b') continue;
-            getLegalMoves(r, c).forEach(([nr, nc]) => {
-              const target = state.board[nr][nc];
-              let score = (7 - Math.abs(3.5 - nc)) * 0.6 + nr * 1.1 + Math.random() * 4;
-              if (target) score += pieceValue[target.type] * 3.2;
-              if (piece.type === 'p' && nr === 7) score += 65;
-              candidates.push({ r, c, nr, nc, score });
-            });
-          }
-
-          if (!candidates.length) return;
-          candidates.sort((a, b) => b.score - a.score);
-          const pick = state.aiDiff === 'easy'
-            ? candidates[Math.floor(Math.random() * candidates.length)]
-            : candidates[0];
-          beginBoardMove(pick.r, pick.c, pick.nr, pick.nc);
-        }, delay);
+        if (openedDraft) {
+          openNextRoguelikeDraft();
+        } else {
+          scheduleAiTurn();
+        }
       }
 
       const viewModelGroup = new THREE.Group();
@@ -1745,6 +2222,43 @@
       let kingSlamAnim = null;
       let pawnChargeAnim = null;
       let pointerLocked = false;
+      let duelCountdownTimers = [];
+
+      function clearDuelCountdown() {
+        duelCountdownTimers.forEach(t => clearTimeout(t));
+        duelCountdownTimers = [];
+        const wrapEl = document.getElementById('duel-countdown');
+        if (wrapEl) wrapEl.classList.add('hidden');
+      }
+
+      function startDuelCountdown() {
+        clearDuelCountdown();
+        if (!state.duel) return;
+        const wrapEl = document.getElementById('duel-countdown');
+        const textEl = document.getElementById('duel-countdown-text');
+        if (!wrapEl || !textEl) return;
+
+        state.duel.countdownActive = true;
+        const steps = ['3', '2', '1', '시작!'];
+
+        const showStep = (label, isGo) => {
+          if (state.phase !== 'arena' || !state.duel) return;
+          textEl.textContent = label;
+          textEl.className = isGo
+            ? 'text-6xl sm:text-8xl font-black tracking-tight text-emerald-300 drop-shadow-[0_12px_36px_rgba(16,185,129,0.55)] scale-110 transition-transform duration-150'
+            : 'text-7xl sm:text-8xl font-black tracking-tight text-amber-300 drop-shadow-[0_10px_32px_rgba(0,0,0,0.9)] scale-100 transition-transform duration-150';
+          wrapEl.classList.remove('hidden');
+        };
+
+        showStep(steps[0], false);
+        duelCountdownTimers.push(setTimeout(() => showStep(steps[1], false), 650));
+        duelCountdownTimers.push(setTimeout(() => showStep(steps[2], false), 1300));
+        duelCountdownTimers.push(setTimeout(() => showStep(steps[3], true), 1950));
+        duelCountdownTimers.push(setTimeout(() => {
+          if (state.duel) state.duel.countdownActive = false;
+          wrapEl.classList.add('hidden');
+        }, 2550));
+      }
 
       function syncCrosshairLockState() {
         const ch = document.getElementById('crosshair');
@@ -1809,7 +2323,7 @@
       }
 
       function firePlayerAttack(isSkill) {
-        if (state.phase !== 'arena' || !state.duel) return;
+        if (state.phase !== 'arena' || !state.duel || state.duel.countdownActive) return;
         const d = state.duel;
         const stats = PIECE_STATS[d.playerPiece.type];
         const b = getCombatBonuses();
@@ -1969,14 +2483,8 @@
       }
 
       function startArenaDuel(fromR, fromC, toR, toC, attacker, defender) {
-        state.phase = 'arena';
-        boardGroup.visible = true;
-        piecesGroup.visible = true;
-        arenaGroup.visible = false;
-        document.getElementById('board-hud').classList.add('hidden');
-        document.getElementById('arena-hud').classList.remove('hidden');
+        setPhase('arena');
         document.getElementById('floating-hp-layer').innerHTML = '';
-        updateTouchHud();
 
         const playerPiece = attacker.color === 'w' ? attacker : defender;
         const enemyPiece = attacker.color === 'w' ? defender : attacker;
@@ -2010,7 +2518,8 @@
           p1Hp: playerPiece.hp, p1MaxHp: playerPiece.maxHp,
           p2Hp: enemyPiece.hp, p2MaxHp: enemyPiece.maxHp,
           atkCd: 0, skillCd: 0, dashCd: 0,
-          aiFireCd: 1.0, aiSkillCd: 2.8, aiDodgeCd: 1.8, aiStrafeDir: 1, aiStrafeTimer: 1.2
+          aiFireCd: 1.0, aiSkillCd: 2.8, aiDodgeCd: 1.8, aiStrafeDir: 1, aiStrafeTimer: 1.2,
+          countdownActive: true
         };
 
         state.combo = 0;
@@ -2039,6 +2548,7 @@
           if (lockPromise && typeof lockPromise.catch === 'function') lockPromise.catch(() => {});
         }
         syncCrosshairLockState();
+        startDuelCountdown();
         showToast('체스판 결투 시작!');
       }
 
@@ -2083,6 +2593,7 @@
       function endArenaDuel(playerWon) {
         const d = state.duel;
         if (!d) return;
+        clearDuelCountdown();
         scene.remove(d.enemyMesh);
         viewModelGroup.clear();
         if (activeMeleeSlash) { vfxGroup.remove(activeMeleeSlash.mesh); activeMeleeSlash = null; }
@@ -2123,7 +2634,10 @@
         } else {
           state.board[d.fromR][d.fromC] = null;
         }
-        if (playerWon) state.gold += 120;
+        if (playerWon) {
+          state.gold += 120;
+          saveProgress();
+        }
 
         document.getElementById('floating-hp-layer').innerHTML = '';
         for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
@@ -2139,18 +2653,10 @@
         }
 
         state.duel = null;
-        document.getElementById('arena-hud').classList.add('hidden');
-        document.getElementById('crack-overlay').style.opacity = '0';
-        document.getElementById('danger-vignette').style.opacity = '0';
-        updateTouchHud();
 
         if (loser.type === 'k') { triggerVictory(winner.color === 'w'); return; }
 
-        state.phase = 'board';
-        boardGroup.visible = true;
-        piecesGroup.visible = true;
-        arenaGroup.visible = false;
-        document.getElementById('board-hud').classList.remove('hidden');
+        setPhase('board');
         tickBoardCooldowns(state.turn);
         state.turn = state.turn === 'w' ? 'b' : 'w';
         updateTurnBadge();
@@ -2160,9 +2666,11 @@
       }
 
       function triggerVictory(whiteWon) {
-        state.phase = 'gameover';
-        updateTouchHud();
-        if (whiteWon) state.gold += 300;
+        setPhase('gameover');
+        if (whiteWon) {
+          state.gold += 300;
+          saveProgress();
+        }
         syncGoldUI();
         document.getElementById('gameover-title').textContent = whiteWon ? 'VICTORY' : 'DEFEAT';
         document.getElementById('gameover-desc').textContent = whiteWon
@@ -2172,24 +2680,17 @@
       }
 
       function startGameSession() {
-        document.getElementById('lobby-overlay').classList.add('hidden');
-        document.getElementById('gameover-modal').classList.add('hidden');
-        document.getElementById('arena-hud').classList.add('hidden');
-        document.getElementById('board-hud').classList.remove('hidden');
-        arenaGroup.visible = false;
-        boardGroup.visible = true;
-        piecesGroup.visible = true;
-        state.phase = 'board';
-        updateTouchHud();
+        setPhase('board');
 
         const diffLabels = { easy: '쉬움', normal: '보통', hard: '어려움', impossible: '불가능' };
-        document.getElementById('mode-badge').textContent = state.mode === 'ai'
+        const modeTag = state.gameMode === 'roguelike' ? ' · 로그라이크' : '';
+        document.getElementById('mode-badge').textContent = (state.mode === 'ai'
           ? `AI: ${diffLabels[state.aiDiff]}`
-          : `친구 방: ${state.roomCode}`;
+          : `친구 방: ${state.roomCode}`) + modeTag;
 
         initBoardState();
         syncGoldUI();
-        showToast('체스 전투 시작! 내 기물을 선택해 이동하세요.');
+        showToast(state.gameMode === 'roguelike' ? '로그라이크 모드 시작! 3턴마다 럭키 박스가 떨어집니다.' : '체스 전투 시작! 내 기물을 선택해 이동하세요.');
       }
 
       const keys = {};
@@ -2203,6 +2704,7 @@
         }
         keys[e.code] = true;
         if (e.code === 'Space' && state.phase === 'arena' && state.duel && state.duel.dashCd <= 0) {
+          if (state.duel.countdownActive) return;
           e.preventDefault();
           state.duel.dashCd = 1.6;
           const forward = new THREE.Vector3(-Math.sin(fpsYaw), 0, -Math.cos(fpsYaw));
@@ -2428,8 +2930,15 @@
         if (knobEl) knobEl.style.transform = 'translate(0px,0px)';
       }
 
+      function resetAllTouchInputs() {
+        resetJoystick();
+        lookPointerId = null;
+        lookTouchId = null;
+        [mBtnAtk, mBtnSkill, mBtnDash].forEach(btn => btn && btn.classList.remove('is-pressed'));
+      }
+
       function triggerArenaDash() {
-        if (state.phase !== 'arena' || !state.duel || state.duel.dashCd > 0) return;
+        if (state.phase !== 'arena' || !state.duel || state.duel.countdownActive || state.duel.dashCd > 0) return;
         state.duel.dashCd = 1.6;
         const forward = new THREE.Vector3(-Math.sin(fpsYaw), 0, -Math.cos(fpsYaw));
         state.duel.p1Pos.addScaledVector(forward, 3.2);
@@ -2597,6 +3106,23 @@
       }, { passive: true });
 
       // Lobby & modal wiring
+      function syncGameModeButtons() {
+        document.querySelectorAll('.mode-toggle-btn').forEach(btn => {
+          const active = btn.dataset.gameMode === state.gameMode;
+          btn.className = active
+            ? 'mode-toggle-btn py-2.5 rounded-xl border text-xs font-black bg-amber-400 text-slate-950 border-amber-300'
+            : 'mode-toggle-btn py-2.5 rounded-xl border text-xs font-black bg-slate-900/75 text-slate-200 border-white/15';
+        });
+      }
+      document.querySelectorAll('.mode-toggle-btn').forEach(btn => {
+        btn.onclick = () => {
+          state.gameMode = btn.dataset.gameMode === 'roguelike' ? 'roguelike' : 'normal';
+          syncGameModeButtons();
+          showToast(state.gameMode === 'roguelike' ? '로그라이크 모드 선택됨' : '일반 모드 선택됨');
+        };
+      });
+      syncGameModeButtons();
+
       document.getElementById('btn-play').onclick = () => setLobbyStep('mode');
       document.getElementById('btn-create-room').onclick = () => setLobbyStep('host');
       document.getElementById('btn-join-room-open').onclick = () => {
@@ -2637,9 +3163,15 @@
       const closeMobileCfg = () => document.getElementById('mobile-cfg-modal').classList.add('hidden');
       document.getElementById('btn-close-mobile-cfg').onclick = closeMobileCfg;
       document.getElementById('btn-close-mobile-cfg-x').onclick = closeMobileCfg;
-      document.getElementById('toggle-touch-hud').onclick = () => { state.touchHud = !state.touchHud; syncMobileCfgUI(); updateTouchHud(); };
-      document.getElementById('toggle-safe-gpu').onclick = () => { state.safeGpu = !state.safeGpu; syncMobileCfgUI(); applyGpuSettings(); };
-      document.getElementById('mobile-sens-range').oninput = e => { state.mobileSens = Number(e.target.value) || 1.0; syncMobileCfgUI(); };
+      document.getElementById('toggle-touch-hud').onclick = () => { state.touchHud = !state.touchHud; syncMobileCfgUI(); updateTouchHud(); saveProgress(); };
+      document.getElementById('toggle-safe-gpu').onclick = () => { state.safeGpu = !state.safeGpu; syncMobileCfgUI(); applyGpuSettings(); saveProgress(); };
+      document.getElementById('mobile-sens-range').oninput = e => { state.mobileSens = Number(e.target.value) || 1.0; syncMobileCfgUI(); saveProgress(); };
+      document.getElementById('btn-open-admin-from-cfg').onclick = () => {
+        closeMobileCfg();
+        state.adminMode = true;
+        document.getElementById('admin-panel').classList.remove('hidden');
+        showToast('어드민 모드 활성화');
+      };
 
       document.getElementById('btn-open-shop').onclick = () => { syncGoldUI(); document.getElementById('shop-modal').classList.remove('hidden'); };
       document.getElementById('btn-close-shop').onclick = () => document.getElementById('shop-modal').classList.add('hidden');
@@ -2668,21 +3200,21 @@
           if (state.gold < cost) { showToast('골드가 부족합니다.'); return; }
           state.gold -= cost;
           state.upgrades[key] = true;
-          btn.textContent = '보유중';
-          btn.disabled = true;
-          btn.classList.remove('btn-gold');
-          btn.classList.add('bg-emerald-500/30', 'text-emerald-200');
+          syncUpgradeButtonsUI();
           syncGoldUI();
+          saveProgress();
           showToast('강화 완료!');
         };
       });
 
       document.getElementById('btn-admin-close').onclick = () => { state.adminMode = false; document.getElementById('admin-panel').classList.add('hidden'); };
-      document.getElementById('btn-admin-gold').onclick = () => { state.gold += 10000; syncGoldUI(); showToast('+10,000G 지급 완료'); };
+      document.getElementById('btn-admin-gold').onclick = () => { state.gold += 10000; syncGoldUI(); saveProgress(); showToast('+10,000G 지급 완료'); };
       document.getElementById('btn-admin-max').onclick = () => {
         state.upgrades = { blade: true, focus: true, armor: true };
         STAT_UPGRADE_DEFS.forEach(d => { state.statLevels[d.key] = d.maxLv; });
+        syncUpgradeButtonsUI();
         syncGoldUI();
+        saveProgress();
         showToast('모든 강화 MAX!');
       };
       document.getElementById('btn-admin-heal').onclick = () => {
@@ -2699,28 +3231,13 @@
       };
 
       document.getElementById('btn-board-lobby').onclick = () => {
-        clearTimeout(state.aiTimer);
-        state.phase = 'lobby';
-        updateTouchHud();
-        document.getElementById('board-hud').classList.add('hidden');
-        document.getElementById('floating-hp-layer').innerHTML = '';
-        document.getElementById('lobby-overlay').classList.remove('hidden');
+        setPhase('lobby');
         setLobbyStep('main');
       };
 
       document.getElementById('btn-rematch').onclick = () => startGameSession();
       document.getElementById('btn-gameover-lobby').onclick = () => {
-        clearTimeout(state.aiTimer);
-        state.phase = 'lobby';
-        updateTouchHud();
-        boardGroup.visible = true;
-        piecesGroup.visible = true;
-        arenaGroup.visible = false;
-        document.getElementById('board-hud').classList.add('hidden');
-        document.getElementById('arena-hud').classList.add('hidden');
-        document.getElementById('floating-hp-layer').innerHTML = '';
-        document.getElementById('gameover-modal').classList.add('hidden');
-        document.getElementById('lobby-overlay').classList.remove('hidden');
+        setPhase('lobby');
         setLobbyStep('main');
       };
 
@@ -2731,8 +3248,10 @@
         applyGpuSettings();
       });
 
+      loadProgress();
       buildBoard();
       buildArena();
+      syncUpgradeButtonsUI();
       syncGoldUI();
       syncMobileCfgUI();
       applyGpuSettings();
@@ -2778,6 +3297,10 @@
           }
 
           const tNow = now * 0.004;
+          state.luckyBoxes.forEach(box => {
+            box.mesh.rotation.y += dt * 1.8;
+            box.mesh.position.y = Math.sin(tNow * 1.2 + box.r) * 0.14;
+          });
           if (selectedRingMesh) {
             const s = 1 + Math.sin(tNow * 1.4) * 0.06;
             selectedRingMesh.scale.set(s, s, 1);
@@ -2811,6 +3334,15 @@
           const stats = PIECE_STATS[d.playerPiece.type];
           const b = getCombatBonuses();
 
+          if (d.countdownActive) {
+            camera.position.set(d.p1Pos.x, 1.8, d.p1Pos.z);
+            camera.up.set(0, 1, 0);
+            camera.rotation.order = 'YXZ';
+            camera.rotation.set(fpsPitch, fpsYaw, 0);
+            d.enemyMesh.position.copy(d.p2Pos);
+            d.enemyMesh.lookAt(d.p1Pos.x, 0, d.p1Pos.z);
+            ambientParticles.forEach(pts => { pts.rotation.y += dt * 0.08; });
+          } else {
           d.atkCd = Math.max(0, d.atkCd - dt);
           d.skillCd = Math.max(0, d.skillCd - dt);
           d.dashCd = Math.max(0, d.dashCd - dt);
@@ -2996,25 +3528,6 @@
 
           if (d.p2Hp <= 0) { endArenaDuel(true); return; }
           if (d.p1Hp <= 0 && !state.godMode) { endArenaDuel(false); return; }
-        }
-
-        for (let i = flyingPieces.length - 1; i >= 0; i--) {
-          const fp = flyingPieces[i];
-          fp.life -= dt;
-          fp.vel.y -= 22 * dt;
-          fp.mesh.position.addScaledVector(fp.vel, dt);
-          fp.mesh.rotation.x += fp.spin.x * dt;
-          fp.mesh.rotation.y += fp.spin.y * dt;
-          fp.mesh.rotation.z += fp.spin.z * dt;
-          fp.trailTimer = (fp.trailTimer || 0) - dt;
-          if (fp.trailTimer <= 0) {
-            fp.trailTimer = 0.09;
-            spawnBurst(fp.mesh.position, 0xfacc15, 2, 2.2);
-          }
-          if (fp.life <= 0) {
-            fp.mesh.visible = false;
-            vfxGroup.remove(fp.mesh);
-            flyingPieces.splice(i, 1);
           }
         }
         if (activeMeleeSlash) {
