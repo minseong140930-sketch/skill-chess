@@ -1433,6 +1433,9 @@
         pollTimer: null,
         lastSeq: 0,
         clientId: 'c_' + Math.random().toString(36).slice(2, 9),
+        // Optional cross-device relay endpoint (e.g. Firebase Realtime DB base URL ending with .json support or custom relay)
+        relayBaseUrl: '',
+        roomJoined: false,
         init() {
           try {
             if ('BroadcastChannel' in window) {
@@ -1444,6 +1447,33 @@
             if (!ev.key || !ev.newValue || !ev.key.startsWith('royal_room_evt_')) return;
             try { this.handleMessage(JSON.parse(ev.newValue)); } catch (_) {}
           });
+        },
+        startPolling() {
+          this.stopPolling();
+          if (!this.relayBaseUrl || !state.roomCode) return;
+          const url = `${this.relayBaseUrl}/rooms/${encodeURIComponent(state.roomCode)}/events.json`;
+          this.pollTimer = setInterval(async () => {
+            try {
+              const res = await fetch(url, { cache: 'no-store' });
+              if (!res.ok) return;
+              const data = await res.json();
+              if (!data || typeof data !== 'object') return;
+              const entries = Object.entries(data)
+                .map(([id, val]) => ({ id, ...(val || {}) }))
+                .filter(ev => ev.ts && ev.ts > this.lastSeq)
+                .sort((a, b) => a.ts - b.ts);
+              for (const ev of entries) {
+                this.lastSeq = Math.max(this.lastSeq, ev.ts);
+                this.handleMessage(ev);
+              }
+            } catch (_) {}
+          }, 900);
+        },
+        stopPolling() {
+          if (this.pollTimer) {
+            clearInterval(this.pollTimer);
+            this.pollTimer = null;
+          }
         },
         send(type, payload = {}) {
           if (state.mode !== 'friend' || !state.roomCode) return;
@@ -1461,12 +1491,21 @@
             localStorage.setItem(key, JSON.stringify(msg));
             setTimeout(() => { try { localStorage.removeItem(key); } catch (_) {} }, 6000);
           } catch (_) {}
+          if (this.relayBaseUrl) {
+            const postUrl = `${this.relayBaseUrl}/rooms/${encodeURIComponent(state.roomCode)}/events.json`;
+            fetch(postUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(msg)
+            }).catch(() => {});
+          }
         },
         handleMessage(msg) {
           if (!msg || msg.senderId === this.clientId) return;
           if (!state.roomCode || msg.roomCode !== state.roomCode) return;
 
           if (msg.type === 'join') {
+            this.roomJoined = true;
             showToast('한 명이 참여했습니다.');
             const statusEl = document.getElementById('room-status-text');
             if (statusEl) statusEl.textContent = '한 명이 참여했습니다. (흑 팀 입장 완료)';
@@ -2583,8 +2622,9 @@
         setPhase('arena');
         document.getElementById('floating-hp-layer').innerHTML = '';
 
-        const playerPiece = attacker.color === 'w' ? attacker : defender;
-        const enemyPiece = attacker.color === 'w' ? defender : attacker;
+        const localSide = state.mode === 'friend' ? state.playerSide : 'w';
+        const playerPiece = attacker.color === localSide ? attacker : defender;
+        const enemyPiece = attacker.color === localSide ? defender : attacker;
         playerPiece.mesh.visible = false;
         enemyPiece.mesh.visible = false;
 
@@ -2751,7 +2791,7 @@
 
         state.duel = null;
 
-        if (loser.type === 'k') { triggerVictory(winner.color === 'w'); return; }
+        if (loser.type === 'k') { triggerVictory(winner.color === localSide); return; }
 
         setPhase('board');
         tickBoardCooldowns(state.turn);
@@ -2761,16 +2801,15 @@
         showToast(playerWon ? '결투 승리! +120G' : '결투 패배...');
         scheduleAiTurn();
       }
-
-      function triggerVictory(whiteWon) {
+      function triggerVictory(playerWon) {
         setPhase('gameover');
-        if (whiteWon) {
+        if (playerWon) {
           state.gold += 300;
           saveProgress();
         }
         syncGoldUI();
-        document.getElementById('gameover-title').textContent = whiteWon ? 'VICTORY' : 'DEFEAT';
-        document.getElementById('gameover-desc').textContent = whiteWon
+        document.getElementById('gameover-title').textContent = playerWon ? 'VICTORY' : 'DEFEAT';
+        document.getElementById('gameover-desc').textContent = playerWon
           ? '상대 킹을 쓰러뜨렸습니다! +300G 보상을 획득했습니다.'
           : '아군 킹이 쓰러졌습니다. 다시 도전해 보세요!';
         document.getElementById('gameover-modal').classList.remove('hidden');
@@ -2781,6 +2820,7 @@
         if (state.mode === 'friend' && !fromRemote && state.playerSide === 'w') {
           roomSync.send('start_game', { gameMode: state.gameMode });
         }
+        boardCamYaw = (state.mode === 'friend' && state.playerSide === 'b') ? Math.PI : 0;
 
         const diffLabels = { easy: '쉬움', normal: '보통', hard: '어려움', impossible: '불가능' };
         const modeTag = state.gameMode === 'roguelike' ? ' · 로그라이크' : '';
@@ -3245,11 +3285,15 @@
         state.mode = 'friend';
         state.playerSide = 'w';
         state.roomCode = genRoomCode();
+        roomSync.lastSeq = Date.now();
+        roomSync.roomJoined = false;
+        roomSync.startPolling();
         document.getElementById('room-code-display').textContent = state.roomCode;
         document.getElementById('room-status-text').textContent = '친구가 코드를 입력해 입장하기를 기다리는 중...';
         setLobbyStep('waiting');
       };
       document.getElementById('btn-simulate-friend').onclick = () => {
+        roomSync.roomJoined = true;
         document.getElementById('room-status-text').textContent = '한 명이 참여했습니다.';
         showToast('한 명이 참여했습니다.');
       };
@@ -3265,11 +3309,15 @@
         state.mode = 'friend';
         state.playerSide = 'b';
         state.roomCode = code;
+        roomSync.lastSeq = Date.now() - 5000;
+        roomSync.roomJoined = true;
+        roomSync.startPolling();
         roomSync.send('join', { code });
-        showToast('한 명이 참여했습니다.');
-        startGameSession(true);
+        document.getElementById('room-code-display').textContent = state.roomCode;
+        document.getElementById('room-status-text').textContent = '방에 입장했습니다. 방장이 게임을 시작할 때까지 대기 중...';
+        setLobbyStep('waiting');
+        showToast('한 명이 참여했습니다. 방장 시작 대기 중...');
       };
-
       document.getElementById('btn-open-mobile-cfg').onclick = () => { syncMobileCfgUI(); document.getElementById('mobile-cfg-modal').classList.remove('hidden'); };
       const closeMobileCfg = () => document.getElementById('mobile-cfg-modal').classList.add('hidden');
       document.getElementById('btn-close-mobile-cfg').onclick = closeMobileCfg;
@@ -3387,10 +3435,15 @@
           camera.position.set(Math.sin(lobbyAngle) * 18.5 * portraitBoost, 11.5 * portraitBoost, Math.cos(lobbyAngle) * 18.5 * portraitBoost);
           camera.lookAt(0, 0.8, 0);
         } else if (state.phase === 'board') {
+          const desiredYaw = (state.mode === 'friend' && state.playerSide === 'b') ? Math.PI : 0;
           if (keys['ArrowLeft']) boardCamYaw += dt * 1.85;
           if (keys['ArrowRight']) boardCamYaw -= dt * 1.85;
           if (keys['ArrowUp']) boardCamPitch = Math.min(1.32, boardCamPitch + dt * 1.2);
           if (keys['ArrowDown']) boardCamPitch = Math.max(0.36, boardCamPitch - dt * 1.2);
+          if (!keys['ArrowLeft'] && !keys['ArrowRight']) {
+            const delta = Math.atan2(Math.sin(desiredYaw - boardCamYaw), Math.cos(desiredYaw - boardCamYaw));
+            boardCamYaw += delta * Math.min(1, dt * 6);
+          }
 
           const dist = boardCamDist * portraitBoost;
           const horizDist = Math.cos(boardCamPitch) * dist;
