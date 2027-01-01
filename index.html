@@ -148,14 +148,39 @@
       position: fixed;
       left: 50%;
       top: 50%;
-      width: 24px;
-      height: 24px;
+      width: 28px;
+      height: 28px;
       transform: translate(-50%, -50%);
       pointer-events: none;
       z-index: 25;
-      border: 1px solid rgba(125, 211, 252, 0.45);
+      border: 2px solid rgba(255, 255, 255, 0.85);
       border-radius: 999px;
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.75);
       transition: transform 0.12s ease-out, border-color 0.12s ease-out;
+    }
+    #crosshair.locked {
+      border-color: #facc15;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.85), 0 0 6px rgba(0, 0, 0, 0.9);
+    }
+    #crosshair.fallback-lock {
+      border-color: #38bdf8;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.75), 0 0 6px rgba(0, 0, 0, 0.9);
+    }
+    #crosshair::before, #crosshair::after {
+      content: '';
+      position: absolute;
+      background: rgba(255, 255, 255, 0.96);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.9);
+    }
+    #crosshair::before { left: 50%; top: 50%; width: 2px; height: 22px; transform: translate(-50%, -50%); }
+    #crosshair::after { top: 50%; left: 50%; width: 22px; height: 2px; transform: translate(-50%, -50%); }
+    #crosshair.locked {
+      border-color: #facc15;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.75);
+    }
+    #crosshair.fallback-lock {
+      border-color: #38bdf8;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.65);
     }
     #crosshair::before, #crosshair::after {
       content: '';
@@ -477,10 +502,11 @@
         <div class="flex items-center justify-between gap-3">
           <div>
             <div class="font-black text-amber-200 text-sm">특수 기물 뽑기</div>
-            <div class="text-xs text-slate-300">지뢰병 · 건축가 · 저격병 · 돌격병 · 치유사 · 빙결사</div>
+            <div class="text-xs text-slate-300">지뢰병 · 건축가 · 저격병 · 돌격병 · 치유사 · 빙결사 · 해커</div>
           </div>
           <button id="btn-gacha-draw" type="button" class="btn-gold px-4 py-2 rounded-xl text-xs whitespace-nowrap">300G 뽑기</button>
         </div>
+        <div id="gacha-rate-table" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] font-bold"></div>
         <div id="gacha-result" class="hidden text-xs font-bold text-center py-2 px-3 rounded-xl bg-black/50 border border-white/10"></div>
       </div>
 
@@ -568,6 +594,16 @@
     <div id="duel-countdown" class="hidden fixed inset-0 z-40 flex items-center justify-center pointer-events-none">
       <div id="duel-countdown-text" class="text-7xl sm:text-8xl font-black tracking-tight text-amber-300 drop-shadow-[0_10px_32px_rgba(0,0,0,0.9)] transition-transform duration-150">
         3
+      </div>
+    </div>
+
+    <!-- Duel pause overlay (ESC / Pointer Lock release) -->
+    <div id="duel-pause-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm pointer-events-auto">
+      <div class="glass w-full max-w-xs rounded-3xl p-6 text-center space-y-4 border border-amber-400/45">
+        <div class="text-xs font-black tracking-widest text-amber-300 uppercase">PAUSED</div>
+        <h2 class="text-2xl font-black text-white">결투 일시정지</h2>
+        <p class="text-xs text-slate-300">계속하기 버튼이나 ESC를 눌러 결투를 재개하세요.</p>
+        <button id="btn-duel-resume" type="button" class="btn-gold w-full py-3.5 rounded-2xl text-base">계속하기</button>
       </div>
     </div>
 
@@ -683,6 +719,10 @@
         frostmage: {
           id: 'frostmage', name: '빙결사', rarity: 'EPIC', color: '#06b6d4', hex: 0x06b6d4, weight: 16,
           desc: '대각선 최대 3칸 이동. 빙결 함정 설치 및 연쇄 투사체.'
+        },
+        hacker: {
+          id: 'hacker', name: '해커', rarity: 'MYTHIC', color: '#e879f9', hex: 0xe879f9, weight: 6,
+          desc: '5턴 쿨타임 보드 변환 스킬: 아군 기물/특수기물 전체 변환 또는 적군(킹 제외) 1개 변환.'
         }
       };
 
@@ -878,6 +918,12 @@
           document.getElementById('danger-vignette').style.opacity = '0';
           document.getElementById('combo-badge')?.classList.remove('active');
           clearDuelCountdown();
+          setDuelPaused(false);
+          if (typeof stopArenaLockLoop === 'function') stopArenaLockLoop();
+          if (document.pointerLockElement === renderer.domElement) {
+            document.exitPointerLock?.();
+          }
+          renderer.domElement.style.cursor = '';
           if (typeof viewModelGroup !== 'undefined') viewModelGroup.visible = false;
         }
         updateTouchHud();
@@ -929,6 +975,8 @@
       const projectiles = [];
       const flyingPieces = [];
       let activeMeleeSlash = null;
+      let toyTrainRig = null;
+      let trainOrbitAngle = 0;
 
       function showToast(msg) {
         const el = document.getElementById('toast');
@@ -1031,11 +1079,11 @@
               <div class="font-bold text-white">${def.name} <span class="text-sky-300 text-xs">Lv.${lv}/${def.maxLv}</span></div>
               <div class="text-xs text-slate-400">${def.desc}</div>
             </div>
-            <button type="button" class="px-3.5 py-2 rounded-xl text-xs font-extrabold ${isMax ? 'bg-emerald-500/30 text-emerald-200 cursor-default' : 'btn-gold'}">
-              ${isMax ? 'MAX' : `${cost}G`}
-            </button>
           `;
-          const btn = row.querySelector('button');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `px-3.5 py-2 rounded-xl text-xs font-extrabold ${isMax ? 'bg-emerald-500/30 text-emerald-200 cursor-default' : 'btn-gold'}`;
+          btn.textContent = isMax ? 'MAX' : `${cost}G`;
           if (!isMax) {
             btn.onclick = () => {
               if (state.gold < cost) { showToast('골드가 부족합니다.'); return; }
@@ -1048,6 +1096,7 @@
           } else {
             btn.disabled = true;
           }
+          row.appendChild(btn);
           wrapEl.appendChild(row);
         });
       }
@@ -1083,48 +1132,105 @@
         return { id, star: Number(s) || 0 };
       }
       function getSpecialSkillCooldown(star = 0) { return Math.max(1, 4 - star); }
+      function getHackerBoardSkillCooldown() { return 5; }
+
+      function renderGachaRateTable() {
+        const el = document.getElementById('gacha-rate-table');
+        if (!el) return;
+        const pool = Object.values(SPECIAL_PIECES);
+        const total = pool.reduce((sum, p) => sum + p.weight, 0) || 1;
+        const byRarity = {};
+        pool.forEach(p => {
+          byRarity[p.rarity] = (byRarity[p.rarity] || 0) + p.weight;
+        });
+        const colorMap = {
+          COMMON: '#cbd5e1',
+          RARE: '#4ade80',
+          EPIC: '#38bdf8',
+          LEGEND: '#facc15',
+          MYTHIC: '#e879f9'
+        };
+        el.innerHTML = Object.entries(byRarity).map(([rarity, w]) => {
+          const pct = ((w / total) * 100).toFixed(1);
+          const col = colorMap[rarity] || '#fbbf24';
+          return `<div class="flex items-center justify-between px-2 py-1 rounded-lg bg-white/5"><span style="color:${col}">${rarity}</span><span class="text-slate-200">${pct}%</span></div>`;
+        }).join('');
+      }
+
+      function executeHackerBoardSkill(caster, targetR, targetC, mode = 'enemy_one') {
+        if (!caster || caster.specialId !== 'hacker') return false;
+        if ((caster.skillCd || 0) > 0) {
+          showToast(`해커 스킬 쿨타임이 ${caster.skillCd}턴 남았습니다.`);
+          return false;
+        }
+        const specialKeys = Object.keys(SPECIAL_PIECES);
+        const baseTypes = ['p', 'n', 'b', 'r', 'q'];
+        let changed = 0;
+
+        if (mode === 'all_allies') {
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              const p = state.board[r][c];
+              if (!p || p.color !== caster.color || p.type === 'k') continue;
+              if (Math.random() < 0.5) {
+                p.specialId = specialKeys[Math.floor(Math.random() * specialKeys.length)];
+                p.specialStar = Math.max(p.specialStar || 0, 1);
+              } else {
+                p.type = baseTypes[Math.floor(Math.random() * baseTypes.length)];
+                p.specialId = null;
+              }
+              changed++;
+            }
+          }
+          showToast(`해커 변환! 아군 기물 ${changed}개가 변환되었습니다.`);
+        } else {
+          const target = state.board[targetR]?.[targetC];
+          if (!target || target.color === caster.color || target.type === 'k') {
+            showToast('적군 기물(킹 제외)을 선택하세요.');
+            return false;
+          }
+          if (Math.random() < 0.55) {
+            target.specialId = specialKeys[Math.floor(Math.random() * specialKeys.length)];
+            target.specialStar = 0;
+          } else {
+            const candidates = baseTypes.filter(t => t !== target.type);
+            target.type = candidates[Math.floor(Math.random() * candidates.length)];
+            target.specialId = null;
+          }
+          changed = 1;
+          showToast(`해커 변환! 적군 ${PIECE_STATS[target.type].name}(으)로 변환했습니다.`);
+        }
+
+        caster.skillCd = getHackerBoardSkillCooldown();
+        tickBoardCooldowns(state.turn);
+        state.turn = state.turn === 'w' ? 'b' : 'w';
+        updateTurnBadge();
+        return changed > 0;
+      }
 
       function renderFormationGrid() {
         const grid = document.getElementById('formation-grid');
         if (!grid) return;
         grid.innerHTML = '';
-        const labels = { p: '폰', r: '룩', n: '나이트', b: '비숍', q: '퀸', k: '킹' };
-        const backRank = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
-        const rows = [['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p'], backRank];
-        rows.forEach((row, rIdx) => {
-          row.forEach((slot, cIdx) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            const isKing = slot === 'k';
-            const eq = state.equippedOverrides[slot];
-            const isDark = (rIdx + cIdx) % 2 === 1;
-            btn.className = `py-2 px-1 rounded-lg text-[10px] font-extrabold border transition ${
-              isKing
-                ? 'bg-slate-900/50 border-white/10 text-slate-500 cursor-not-allowed'
-                : isDark
-                  ? 'bg-slate-800 hover:bg-amber-400 hover:text-slate-950 border-amber-300/30 text-amber-100'
-                  : 'bg-slate-700 hover:bg-amber-400 hover:text-slate-950 border-amber-300/40 text-white'
-            }`;
-            btn.innerHTML = eq
-              ? `<div>${labels[slot]}</div><div class="text-[9px] text-amber-300">${SPECIAL_PIECES[eq.id].name}★${eq.star}</div>`
-              : `<div>${labels[slot]}</div>`;
-            if (!isKing) {
-              btn.onclick = () => {
-                if (!state.pendingEquipKey) return;
-                const { id, star } = parseBagKey(state.pendingEquipKey);
-                if (!SPECIAL_PIECES[id]) return;
-                state.equippedOverrides[slot] = { id, star };
-                state.pendingEquipKey = null;
-                document.getElementById('bag-equip-panel').classList.add('hidden');
-                renderBagUI();
-                saveProgress();
-                showToast(`${labels[slot]} 전체가 ${SPECIAL_PIECES[id].name} ★${star}(으)로 장착되었습니다!`);
-              };
-            } else {
-              btn.disabled = true;
-            }
-            grid.appendChild(btn);
-          });
+        const slots = ['r', 'n', 'b', 'q', 'b', 'n', 'r', 'p'];
+        slots.forEach(slot => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const eq = state.equippedOverrides[slot];
+          const label = eq && SPECIAL_PIECES[eq.id] ? SPECIAL_PIECES[eq.id].name.slice(0, 2) : PIECE_STATS[slot].name.slice(0, 2);
+          btn.className = 'py-2 rounded-lg bg-slate-800 hover:bg-amber-400 hover:text-slate-950 border border-white/15 text-[11px] font-black transition';
+          btn.textContent = label;
+          btn.onclick = () => {
+            if (!state.pendingEquipKey) return;
+            const { id, star } = parseBagKey(state.pendingEquipKey);
+            if (!SPECIAL_PIECES[id]) return;
+            state.equippedOverrides[slot] = { id, star };
+            saveProgress();
+            renderFormationGrid();
+            renderBagUI();
+            showToast(`${PIECE_STATS[slot].name} 라인이 ${SPECIAL_PIECES[id].name}★${star}(으)로 교체되었습니다.`);
+          };
+          grid.appendChild(btn);
         });
       }
 
@@ -1695,12 +1801,18 @@
               state.duel.remoteVel = new THREE.Vector3(Number(vx) || 0, 0, Number(vz) || 0);
               state.duel.remoteLastSync = performance.now();
             }
-            if (typeof hp === 'number') {
-              state.duel.p2Hp = Math.max(0, Math.min(state.duel.p2MaxHp, hp));
-              updateArenaHpBars();
-            }
             if (typeof maxHp === 'number' && maxHp > 0) {
               state.duel.p2MaxHp = maxHp;
+            }
+            if (typeof hp === 'number') {
+              const clampedHp = Math.max(0, Math.min(state.duel.p2MaxHp, hp));
+              const nowPerf = performance.now();
+              const recentLocalHit = (nowPerf - (state.duel.lastLocalHitAt || 0)) < 450;
+              // Prevent stale/delayed duel_state packets from rolling back recent damage (HP bar flicker)
+              if (!recentLocalHit || clampedHp <= state.duel.p2Hp) {
+                state.duel.p2Hp = clampedHp;
+                updateArenaHpBars();
+              }
             }
           }
           if (msg.type === 'duel_hit') {
@@ -1769,6 +1881,276 @@
       function buildBoard() {
         boardGroup.clear();
         tileMeshes.length = 0;
+
+        // 외부 맵만 교체 (체스판·기물·UI·결투 로직 불변)
+        const deskEnv = new THREE.Group();
+        deskEnv.name = 'desk_arena_env';
+
+        const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b3f22, roughness: 0.58, metalness: 0.08 });
+        const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x3b2010, roughness: 0.72, metalness: 0.12 });
+        const trimGoldMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.36, metalness: 0.65 });
+        const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.28, metalness: 0.85 });
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x262f40, roughness: 0.86, metalness: 0.05 });
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x2c1d14, roughness: 0.85, metalness: 0.05 });
+
+        const ROOM_HALF_EXTENT = 48;
+
+        // 체스판·기물을 제외한 외부 환경 충돌 박스 목록 (x, z 수평 충돌 + topY 밟기 지원)
+        const arenaColliders = [];
+        deskEnv.userData.colliders = arenaColliders;
+
+        const roomFloor = new THREE.Mesh(new THREE.BoxGeometry(ROOM_HALF_EXTENT * 2 + 4, 1, ROOM_HALF_EXTENT * 2 + 4), floorMat);
+        roomFloor.position.y = -24.5;
+        roomFloor.receiveShadow = !state.safeGpu;
+        deskEnv.add(roomFloor);
+
+        const wallNorth = new THREE.Mesh(new THREE.BoxGeometry(ROOM_HALF_EXTENT * 2 + 4, 52, 2), wallMat);
+        wallNorth.position.set(0, 1, -ROOM_HALF_EXTENT - 1);
+        const wallSouth = wallNorth.clone();
+        wallSouth.position.z = ROOM_HALF_EXTENT + 1;
+        const wallWest = new THREE.Mesh(new THREE.BoxGeometry(2, 52, ROOM_HALF_EXTENT * 2 + 4), wallMat);
+        wallWest.position.set(-ROOM_HALF_EXTENT - 1, 1, 0);
+        const wallEast = wallWest.clone();
+        wallEast.position.x = ROOM_HALF_EXTENT + 1;
+        deskEnv.add(wallNorth, wallSouth, wallWest, wallEast);
+
+        const deskTop = new THREE.Mesh(new THREE.BoxGeometry(46, 1.8, 34), woodMat);
+        deskTop.position.set(0, -1.65, 0);
+        deskEnv.add(deskTop);
+        arenaColliders.push({ minX: -23, maxX: 23, minZ: -17, maxZ: 17, topY: -0.75, isDesk: true });
+
+        const deskEdgeTrim = new THREE.Mesh(new THREE.BoxGeometry(46.3, 0.24, 34.3), trimGoldMat);
+        deskEdgeTrim.position.set(0, -0.82, 0);
+        deskEnv.add(deskEdgeTrim);
+
+        const deskApron = new THREE.Mesh(new THREE.BoxGeometry(42, 3.2, 30), darkWoodMat);
+        deskApron.position.set(0, -4.0, 0);
+        deskEnv.add(deskApron);
+
+        // 책상 하부 마감 패널 (잔여 빈 공간 없이 깔끔하게 정리)
+        const deskUnderSeal = new THREE.Mesh(new THREE.BoxGeometry(42.2, 0.35, 30.2), darkWoodMat);
+        deskUnderSeal.position.set(0, -5.55, 0);
+        deskEnv.add(deskUnderSeal);
+
+        // 책상 서랍 모듈 (오른쪽 하단 현실감 추가)
+        const drawerUnit = new THREE.Mesh(new THREE.BoxGeometry(10.5, 9.2, 18), darkWoodMat);
+        drawerUnit.position.set(14.5, -10.2, 2);
+        deskEnv.add(drawerUnit);
+        for (let dIdx = 0; dIdx < 3; dIdx++) {
+          const handle = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.35, 0.45), brassMat);
+          handle.position.set(14.5, -7.4 - dIdx * 2.8, 11.15);
+          deskEnv.add(handle);
+        }
+
+        // 책상 4개 다리 (바닥 y=-24.0까지 깔끔하게 연결 + 발받침)
+        [[-20.5, -14.5], [20.5, -14.5], [-20.5, 14.5], [20.5, 14.5]].forEach(([lx, lz]) => {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(2.4, 21.5, 2.4), darkWoodMat);
+          leg.position.set(lx, -13.25, lz);
+          const foot = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.65, 2.8), brassMat);
+          foot.position.set(lx, -23.67, lz);
+          deskEnv.add(leg, foot);
+        });
+
+        const bookPalette = [0x991b1b, 0x1d4ed8, 0x047857, 0xb45309, 0x6d28d9, 0x0f766e];
+        [-34, 34].forEach((bx, sideIdx) => {
+          const shelfGroup = new THREE.Group();
+          const depth = 32;
+          const height = 38;
+          const boardThick = 0.85;
+          const inward = bx < 0 ? 1 : -1;
+
+          const backPanel = new THREE.Mesh(new THREE.BoxGeometry(0.6, height, depth), darkWoodMat);
+          backPanel.position.set(-inward * 3.1, 0, 0);
+          shelfGroup.add(backPanel);
+
+          [-depth / 2 + 0.5, -depth / 6, depth / 6, depth / 2 - 0.5].forEach((zPos) => {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(6.8, height, 0.9), woodMat);
+            post.position.set(0, 0, zPos);
+            shelfGroup.add(post);
+          });
+
+          const shelfYs = [-17.5, -10.5, -3.5, 3.5, 10.5, 17.5];
+          shelfYs.forEach((yPos, rowIdx) => {
+            const plank = new THREE.Mesh(new THREE.BoxGeometry(7.0, boardThick, depth), woodMat);
+            plank.position.set(0, yPos, 0);
+            shelfGroup.add(plank);
+
+            if (rowIdx === shelfYs.length - 1) return;
+            const bays = [
+              [-depth / 2 + 0.95, -depth / 6 - 0.45],
+              [-depth / 6 + 0.45, depth / 6 - 0.45],
+              [depth / 6 + 0.45, depth / 2 - 0.95]
+            ];
+            bays.forEach(([startZ, endZ], bayIdx) => {
+              const seed = (sideIdx * 17 + rowIdx * 7 + bayIdx * 3) % 5;
+              if (seed === 2) return;
+
+              const span = endZ - startZ;
+              const bookCount = seed === 0 ? 3 : 2;
+              const step = span / Math.max(3, bookCount + 1);
+              for (let i = 0; i < bookCount; i++) {
+                const bz = startZ + step * (i + 0.7) + ((i + rowIdx) % 2 === 0 ? 0.35 : -0.2);
+                const bh = 3.2 + ((rowIdx + i + bayIdx) % 3) * 0.65;
+                const bt = 0.75 + ((i + bayIdx) % 2) * 0.32;
+                const book = new THREE.Mesh(
+                  new THREE.BoxGeometry(4.2, bh, bt),
+                  new THREE.MeshStandardMaterial({
+                    color: bookPalette[(rowIdx * 3 + bayIdx * 2 + i + sideIdx) % bookPalette.length],
+                    roughness: 0.68
+                  })
+                );
+                book.position.set(inward * 0.25, yPos + boardThick / 2 + bh / 2, bz);
+                shelfGroup.add(book);
+              }
+            });
+          });
+
+          shelfGroup.position.set(bx, 11, 0);
+          shelfGroup.position.y = -5.0; // height 38 -> bottom at -24.0 (room floor top)
+          deskEnv.add(shelfGroup);
+          // 책장 기둥/칸막이 단위로 충돌 박스를 나눠 책장 칸 사이(빈틈)로 진입할 수 있게 구성
+          const bayPosts = [
+            [-depth / 2 + 0.5, -16.4, -14.8],
+            [-depth / 6, -6.2, -4.4],
+            [depth / 6, 4.4, 6.2],
+            [depth / 2 - 0.5, 14.8, 16.4]
+          ];
+          bayPosts.forEach(([, zMin, zMax]) => {
+            arenaColliders.push({
+              minX: bx - 3.6,
+              maxX: bx + 3.6,
+              minZ: zMin,
+              maxZ: zMax,
+              topY: 14.0,
+              bottomY: -24.0,
+              isShelf: true
+            });
+          });
+          // 책장 뒷판은 얇은 벽으로만 충돌 처리
+          arenaColliders.push({
+            minX: bx - inward * 3.55,
+            maxX: bx - inward * 2.55,
+            minZ: -16.0,
+            maxZ: 16.0,
+            topY: 14.0,
+            bottomY: -24.0,
+            isShelf: true
+          });
+        });
+
+        [-27, 27].forEach((cz) => {
+          const chair = new THREE.Group();
+          const seat = new THREE.Mesh(new THREE.BoxGeometry(14, 1.8, 13), darkWoodMat);
+          seat.position.set(0, -9.5, 0);
+          const cushion = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.65, 11.2), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.82 }));
+          cushion.position.set(0, -8.35, 0);
+          const backrest = new THREE.Mesh(new THREE.BoxGeometry(14, 14, 1.8), woodMat);
+          backrest.position.set(0, -2.5, cz < 0 ? -5.8 : 5.8);
+          const railCap = new THREE.Mesh(new THREE.BoxGeometry(14.6, 0.9, 2.2), trimGoldMat);
+          railCap.position.set(0, 4.7, cz < 0 ? -5.8 : 5.8);
+          chair.add(seat, cushion, backrest, railCap);
+          [[-5.6, -5.0], [5.6, -5.0], [-5.6, 5.0], [5.6, 5.0]].forEach(([lx, lz]) => {
+            const leg = new THREE.Mesh(new THREE.BoxGeometry(1.5, 14.2, 1.5), darkWoodMat);
+            leg.position.set(lx, -17.0, lz);
+            const glide = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.45, 12), brassMat);
+            glide.position.set(lx, -23.77, lz);
+            chair.add(leg, glide);
+          });
+          chair.position.set(0, 0, cz);
+          deskEnv.add(chair);
+          arenaColliders.push({ minX: -7.2, maxX: 7.2, minZ: cz - 6.8, maxZ: cz + 6.8, topY: -8.6 });
+        });
+
+        // 방 바닥(-24.0) 위 원형 장난감 철로 및 관절형 기차(기관차 + 탄더 + 객차 2량)
+        const trainRadius = 25.4;
+        const railGroup = new THREE.Group();
+        railGroup.name = 'toy_train_track';
+        const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x4a2e1b, roughness: 0.85, metalness: 0.05 });
+        const railSteelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.9 });
+        const sleeperCount = 96;
+        for (let i = 0; i < sleeperCount; i++) {
+          const ang = (i / sleeperCount) * Math.PI * 2;
+          const sleeper = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.22, 2.2), sleeperMat);
+          sleeper.position.set(Math.cos(ang) * trainRadius, -23.89, Math.sin(ang) * trainRadius);
+          sleeper.rotation.y = -ang;
+          railGroup.add(sleeper);
+        }
+        [-0.72, 0.72].forEach((offset) => {
+          const rGeo = new THREE.TorusGeometry(trainRadius + offset, 0.11, 10, 128);
+          rGeo.rotateX(Math.PI / 2);
+          const rMesh = new THREE.Mesh(rGeo, railSteelMat);
+          rMesh.position.y = -23.72;
+          railGroup.add(rMesh);
+        });
+        deskEnv.add(railGroup);
+
+        const buildToyCar = (kind) => {
+          const car = new THREE.Group();
+          const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.5, metalness: 0.5 });
+          const couplerMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.85 });
+
+          // 차축 & 바퀴 4개
+          [[-0.95, -0.78], [-0.95, 0.78], [0.95, -0.78], [0.95, 0.78]].forEach(([wx, wz]) => {
+            const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.24, 16), wheelMat);
+            wheel.rotation.x = Math.PI / 2;
+            wheel.position.set(wx, 0.36, wz);
+            car.add(wheel);
+          });
+
+          // 하부 프레임 & 연결 고리
+          const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.32, 1.55), couplerMat);
+          chassis.position.set(0, 0.56, 0);
+          car.add(chassis);
+
+          const hitch = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.18, 0.32), couplerMat);
+          hitch.position.set(-1.68, 0.54, 0);
+          car.add(hitch);
+
+          if (kind === 'loco') {
+            const body = new THREE.Mesh(new THREE.BoxGeometry(2.65, 1.25, 1.58), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.25 }));
+            body.position.set(0.12, 1.32, 0);
+            const cab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.66), new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.4, metalness: 0.2 }));
+            cab.position.set(-0.78, 2.15, 0);
+            const roof = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.2, 1.84), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.4 }));
+            roof.position.set(-0.78, 2.78, 0);
+            const boiler = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 1.45, 20), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.7 }));
+            boiler.rotation.z = Math.PI / 2;
+            boiler.position.set(0.62, 1.42, 0);
+            const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.75, 16), brassMat);
+            stack.position.set(1.05, 2.2, 0);
+            const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+            lamp.position.set(1.48, 1.45, 0);
+            car.add(body, cab, roof, boiler, stack, lamp);
+          } else if (kind === 'tender') {
+            const tub = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.05, 1.54), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.35 }));
+            tub.position.set(0, 1.24, 0);
+            const coal = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.42, 1.25), new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.9 }));
+            coal.position.set(0, 1.88, 0);
+            car.add(tub, coal);
+          } else {
+            const carColor = kind === 'coachA' ? 0x2563eb : 0xd97706;
+            const body = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.28, 1.56), new THREE.MeshStandardMaterial({ color: carColor, roughness: 0.38, metalness: 0.22 }));
+            body.position.set(0, 1.35, 0);
+            const roof = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.22, 1.72), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45, metalness: 0.15 }));
+            roof.position.set(0, 2.08, 0);
+            car.add(body, roof);
+          }
+          return car;
+        };
+
+        const trainCars = [
+          { mesh: buildToyCar('loco'), offsetAngle: 0, radius: 1.55 },
+          { mesh: buildToyCar('tender'), offsetAngle: -0.145, radius: 1.35 },
+          { mesh: buildToyCar('coachA'), offsetAngle: -0.295, radius: 1.45 },
+          { mesh: buildToyCar('coachB'), offsetAngle: -0.445, radius: 1.45 }
+        ];
+        trainCars.forEach((c) => {
+          c.mesh.position.y = -23.72;
+          deskEnv.add(c.mesh);
+        });
+        toyTrainRig = { radius: trainRadius, cars: trainCars, hitCooldown: 0 };
+
+        boardGroup.add(deskEnv);
 
         const frame = new THREE.Mesh(
           new THREE.BoxGeometry(TILE_SIZE * 8 + 1.5, 0.9, TILE_SIZE * 8 + 1.5),
@@ -1841,14 +2223,6 @@
       function buildArena() {
         arenaGroup.clear();
         ambientParticles.length = 0;
-
-        const floor = new THREE.Mesh(
-          new THREE.CylinderGeometry(18.5, 19, 0.9, 64),
-          new THREE.MeshStandardMaterial({ map: marbleDarkTex, metalness: 0.45, roughness: 0.36 })
-        );
-        floor.position.y = -0.45;
-        floor.receiveShadow = !state.safeGpu;
-        arenaGroup.add(floor);
 
         const outerRing = new THREE.Mesh(
           new THREE.RingGeometry(15.6, 16.35, 64),
@@ -2407,6 +2781,249 @@
         triggerHitmarker._t = setTimeout(() => hm.classList.remove('active'), 140);
       }
 
+      // Sync duel health bars, screen-crack intensity, and low-HP danger vignette.
+      function updateArenaHpBars() {
+        if (!state.duel) return;
+        const d = state.duel;
+        const p1Max = Math.max(1, d.p1MaxHp || 1);
+        const p2Max = Math.max(1, d.p2MaxHp || 1);
+        d.p1Hp = Math.max(0, Math.min(p1Max, d.p1Hp));
+        d.p2Hp = Math.max(0, Math.min(p2Max, d.p2Hp));
+
+        const p1Pct = (d.p1Hp / p1Max) * 100;
+        const p2Pct = (d.p2Hp / p2Max) * 100;
+
+        const p1Bar = document.getElementById('p1-hp-bar');
+        const p2Bar = document.getElementById('p2-hp-bar');
+        if (p1Bar) p1Bar.style.width = `${p1Pct}%`;
+        if (p2Bar) p2Bar.style.width = `${p2Pct}%`;
+
+        const crackOverlay = document.getElementById('crack-overlay');
+        const lvl1 = document.getElementById('crack-lvl-1');
+        const lvl2 = document.getElementById('crack-lvl-2');
+        const lvl3 = document.getElementById('crack-lvl-3');
+        if (crackOverlay && lvl1 && lvl2 && lvl3) {
+          if (p1Pct <= 35) {
+            lvl1.style.display = 'block';
+            lvl2.style.display = 'block';
+            lvl3.style.display = 'block';
+            crackOverlay.style.opacity = '0.9';
+          } else if (p1Pct <= 60) {
+            lvl1.style.display = 'block';
+            lvl2.style.display = 'block';
+            crackOverlay.style.opacity = '0.65';
+          } else if (p1Pct <= 82) {
+            lvl1.style.display = 'block';
+            crackOverlay.style.opacity = '0.45';
+          }
+        }
+
+        const vignette = document.getElementById('danger-vignette');
+        if (vignette) {
+          vignette.style.opacity = p1Pct <= 35 ? String(((35 - p1Pct) / 35) * 0.85) : '0';
+        }
+      }
+
+      // Knock nearby bystander pieces off the board during arena impact VFX.
+      function knockBystandersInRadius(origin, radius, impulse, colorHex = 0xfacc15) {
+        if (!state.duel || !Array.isArray(state.duel.bystanderStates)) return;
+        for (const bs of state.duel.bystanderStates) {
+          if (!bs || bs.knocked || !bs.piece?.mesh) continue;
+          const pos = bs.piece.mesh.position;
+          const dist = Math.hypot(pos.x - origin.x, pos.z - origin.z);
+          if (dist <= radius) {
+            bs.knocked = true;
+            const dir = new THREE.Vector3(pos.x - origin.x, 0, pos.z - origin.z);
+            if (dir.lengthSq() < 0.001) dir.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+            dir.normalize();
+            const vel = dir.multiplyScalar(impulse);
+            vel.y = 9.5;
+            const clone = bs.piece.mesh.clone(true);
+            clone.position.copy(pos);
+            vfxGroup.add(clone);
+            flyingPieces.push({
+              mesh: clone,
+              vel,
+              spin: new THREE.Vector3(
+                (Math.random() - 0.5) * 14,
+                (Math.random() - 0.5) * 14,
+                (Math.random() - 0.5) * 14
+              ),
+              life: 1.35
+            });
+            spawnShockRing(pos.clone().setY(0.16), colorHex, 1.8);
+          }
+        }
+      }
+
+      // Show match end modal and award victory gold.
+      function triggerVictory(playerWon) {
+        setPhase('gameover');
+        const modal = document.getElementById('gameover-modal');
+        const titleEl = document.getElementById('gameover-title');
+        const descEl = document.getElementById('gameover-desc');
+        if (playerWon) {
+          state.gold += 300;
+          syncGoldUI();
+          saveProgress();
+          if (titleEl) titleEl.textContent = 'VICTORY';
+          if (descEl) descEl.textContent = '상대 킹을 쓰러뜨렸습니다! +300G 보상을 획득했습니다.';
+        } else {
+          if (titleEl) titleEl.textContent = 'DEFEAT';
+          if (descEl) descEl.textContent = '아군 킹이 쓰러졌습니다. 다시 도전해 보세요!';
+        }
+        modal?.classList.remove('hidden');
+      }
+
+      // Raycast board tiles from screen coordinates to select pieces, use board skills, or move.
+      const boardRaycaster = new THREE.Raycaster();
+      function handleBoardPickAt(clientX, clientY) {
+        if (state.phase !== 'board' || state.moveAnim || state.activeDraft || state.draftQueue.length > 0) return;
+
+        const rect = renderer.domElement.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const ndc = new THREE.Vector2(
+          ((clientX - rect.left) / rect.width) * 2 - 1,
+          -((clientY - rect.top) / rect.height) * 2 + 1
+        );
+
+        boardRaycaster.setFromCamera(ndc, camera);
+        const hits = boardRaycaster.intersectObjects(tileMeshes, false);
+        if (!hits.length) return;
+
+        const hitTile = hits[0].object;
+        const r = hitTile?.userData?.r;
+        const c = hitTile?.userData?.c;
+        if (typeof r !== 'number' || typeof c !== 'number' || !isInside(r, c)) return;
+
+        const myTurnColor = state.mode === 'friend' ? state.playerSide : 'w';
+        if (state.turn !== myTurnColor) {
+          showToast('상대 턴입니다.');
+          return;
+        }
+
+        // Board skill targeting mode (mines, walls, sniper shots, healing)
+        if (state.boardSkillMode) {
+          const caster = state.board[state.boardSkillMode.r]?.[state.boardSkillMode.c];
+          state.boardSkillMode = null;
+          if (caster && caster.specialId && (caster.skillCd || 0) <= 0) {
+            const key = `${r},${c}`;
+            const target = state.board[r][c];
+            let used = false;
+
+            if (caster.specialId === 'sapper') {
+              if (!target && !state.walls.has(key) && !state.mines.has(key)) {
+                placeMineAt(r, c, caster.color, caster.specialStar || 0, 'mine');
+                if (state.mode === 'friend') roomSync.send('board_skill', { kind: 'mine', r, c, color: caster.color, star: caster.specialStar || 0 });
+                showToast('지뢰를 설치했습니다.');
+                used = true;
+              } else {
+                showToast('빈 칸에만 지뢰를 설치할 수 있습니다.');
+              }
+            } else if (caster.specialId === 'architect') {
+              if (!target && !state.walls.has(key) && !state.mines.has(key)) {
+                placeWallAt(r, c);
+                if (state.mode === 'friend') roomSync.send('board_skill', { kind: 'wall', r, c });
+                showToast('방벽을 세웠습니다.');
+                used = true;
+              } else {
+                showToast('빈 칸에만 방벽을 세울 수 있습니다.');
+              }
+            } else if (caster.specialId === 'frostmage') {
+              if (!target && !state.walls.has(key) && !state.mines.has(key)) {
+                placeMineAt(r, c, caster.color, caster.specialStar || 0, 'frost');
+                if (state.mode === 'friend') roomSync.send('board_skill', { kind: 'frost', r, c, color: caster.color, star: caster.specialStar || 0 });
+                showToast('빙결 함정을 설치했습니다.');
+                used = true;
+              } else {
+                showToast('빈 칸에만 빙결 함정을 설치할 수 있습니다.');
+              }
+            } else if (caster.specialId === 'sniper') {
+              if (target && target.color !== caster.color) {
+                const dmg = 55 + (caster.specialStar || 0) * 18;
+                target.hp = Math.max(0, target.hp - dmg);
+                spawnBurst(getGridWorldPos(r, c).add(new THREE.Vector3(0, 1.0, 0)), 0xa855f7, 18, 7.5);
+                if (state.mode === 'friend') roomSync.send('board_skill', { kind: 'sniper', r, c, dmg });
+                if (target.hp <= 0) {
+                  spawnPieceLaunchOffBoard(target.mesh, getGridWorldPos(r, c), null, 0xa855f7);
+                  piecesGroup.remove(target.mesh);
+                  target.hpEl?.remove();
+                  state.board[r][c] = null;
+                }
+                showToast(`저격 완료! -${dmg} 피해`);
+                used = true;
+              } else {
+                showToast('적군 기물을 선택하세요.');
+              }
+            } else if (caster.specialId === 'healer') {
+              if (target && target.color === caster.color) {
+                const heal = 45 + (caster.specialStar || 0) * 15;
+                target.hp = Math.min(target.maxHp, target.hp + heal);
+                spawnShockRing(getGridWorldPos(r, c), 0x22c55e, 2.2);
+                if (state.mode === 'friend') roomSync.send('board_skill', { kind: 'heal', r, c, heal });
+                showToast(`치유 완료! +${heal} HP`);
+                used = true;
+              } else {
+                showToast('아군 기물을 선택하세요.');
+              }
+            } else if (caster.specialId === 'hacker') {
+              const mode = (target && target.color !== caster.color && target.type !== 'k') ? 'enemy_one' : 'all_allies';
+              used = executeHackerBoardSkill(caster, r, c, mode);
+              if (used) {
+                state.selected = null;
+                clearHighlights();
+                updateTurnBadge();
+                scheduleAiTurn();
+                roomSync.flushPendingMoves();
+                return;
+              }
+            }
+
+            if (used) {
+              caster.skillCd = getSpecialSkillCooldown(caster.specialStar || 0);
+              state.selected = null;
+              clearHighlights();
+              tickBoardCooldowns(state.turn);
+              state.turn = state.turn === 'w' ? 'b' : 'w';
+              updateTurnBadge();
+              scheduleAiTurn();
+              roomSync.flushPendingMoves();
+              return;
+            }
+          }
+          updateTurnBadge();
+        }
+
+        const clickedPiece = state.board[r][c];
+
+        // If a friendly piece is already selected, try moving to (r, c)
+        if (state.selected) {
+          const { r: sr, c: sc } = state.selected;
+          if (sr === r && sc === c) {
+            state.selected = null;
+            clearHighlights();
+            updateTurnBadge();
+            return;
+          }
+          const legalMoves = getLegalMoves(sr, sc);
+          if (legalMoves.some(([mr, mc]) => mr === r && mc === c)) {
+            beginBoardMove(sr, sc, r, c);
+            return;
+          }
+        }
+
+        // Otherwise select the clicked friendly piece
+        if (clickedPiece && clickedPiece.color === myTurnColor) {
+          state.selected = { r, c };
+          showHighlights(r, c);
+          updateTurnBadge();
+        } else {
+          state.selected = null;
+          clearHighlights();
+          updateTurnBadge();
+        }
+      }
+
       function beginBoardMove(fromR, fromC, toR, toC, fromRemote = false) {
         const attacker = state.board[fromR][fromC];
         if (!attacker || state.moveAnim) return;
@@ -2531,10 +3148,38 @@
       let duelCountdownTimers = [];
       let lastMouseX = null;
       let lastMouseY = null;
-      const keys = {};
-
+      let arenaMouseDown = false;
+      let pointerLockRetryTimer = null;
+      let arenaLockInterval = null;
+      let lastVirtualPointer = null;
+      let pointerLockInFlight = false;
+      let lastPointerLockAttempt = 0;
+      let pointerLockBlockedByEnv = false;
+      const keys = Object.create(null);
       window.addEventListener('keydown', e => {
         keys[e.code] = true;
+        if (e.code === 'Escape' && state.phase === 'arena' && state.duel && !state.duel.ended) {
+          e.preventDefault();
+          if (state.duel.paused) {
+            resumeArenaDuel();
+          } else if (document.pointerLockElement !== renderer.domElement) {
+            setDuelPaused(true);
+          }
+        }
+        if (e.code === 'Space' && state.phase === 'arena' && state.duel && !state.duel.countdownActive && !state.duel.paused) {
+          e.preventDefault();
+          const d = state.duel;
+          if ((d.jumpCd || 0) <= 0 && (d.jumpY || 0) <= 0.01) {
+            const jumpTable = {
+              p: 6.2, n: 10.2, r: 12.6, b: 8.4, q: 9.2, k: 16.5,
+              sapper: 7.4, architect: 8.6, sniper: 11.0, vanguard: 9.6, healer: 8.2, frostmage: 9.0, hacker: 10.5
+            };
+            const key = d.playerPiece.specialId || d.playerPiece.type;
+            d.jumpVy = jumpTable[key] || 8.5;
+            d.jumpCd = 0.55;
+            d.dashCd = 0.8;
+          }
+        }
         if (e.altKey && e.code === 'KeyA') {
           state.adminMode = !state.adminMode;
           document.getElementById('admin-panel')?.classList.toggle('hidden', !state.adminMode);
@@ -2544,130 +3189,49 @@
         keys[e.code] = false;
       });
       window.addEventListener('mousemove', e => {
-        if (state.phase !== 'arena' || !state.duel || state.duel.countdownActive) return;
+        if (state.phase !== 'arena' || !state.duel || state.duel.countdownActive || state.duel.paused) return;
         const sens = 0.0024 * (state.mobileSens || 1.0);
-        if (document.pointerLockElement === renderer.domElement) {
-          fpsYaw -= (e.movementX || 0) * sens;
-          fpsPitch = Math.max(-1.1, Math.min(1.1, fpsPitch - (e.movementY || 0) * sens));
-        } else {
-          let dx = 0;
-          let dy = 0;
-          if (typeof e.movementX === 'number' && typeof e.movementY === 'number' && (e.movementX !== 0 || e.movementY !== 0)) {
-            dx = e.movementX;
-            dy = e.movementY;
-          } else if (lastMouseX !== null && lastMouseY !== null) {
-            dx = e.clientX - lastMouseX;
-            dy = e.clientY - lastMouseY;
+        const isLocked = document.pointerLockElement === renderer.domElement;
+
+        if (isLocked) {
+          // 포인터 락이 걸린 상태: 마우스가 화면 밖으로 절대 나가지 않음 (1:1 FPS 회전)
+          const mx = typeof e.movementX === 'number' ? e.movementX : 0;
+          const my = typeof e.movementY === 'number' ? e.movementY : 0;
+          if (Math.abs(mx) < 220 && Math.abs(my) < 220) {
+            fpsYaw -= mx * sens;
+            fpsPitch = Math.max(-1.1, Math.min(1.1, fpsPitch - my * sens));
           }
-          fpsYaw -= dx * sens * 1.35;
-          fpsPitch = Math.max(-1.1, Math.min(1.1, fpsPitch - dy * sens * 1.35));
-          lastMouseX = e.clientX;
-          lastMouseY = e.clientY;
-        }
-      });
-      window.addEventListener('contextmenu', e => {
-        if (state.phase === 'arena') e.preventDefault();
-      });
-
-      const raycaster = new THREE.Raycaster();
-      const pointerNDC = new THREE.Vector2();
-
-      function handleBoardPickAt(clientX, clientY) {
-        if (state.phase !== 'board' || state.moveAnim || state.activeDraft) return;
-        const rect = renderer.domElement.getBoundingClientRect();
-        pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-        pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-        raycaster.setFromCamera(pointerNDC, camera);
-        const hits = raycaster.intersectObjects(tileMeshes, false);
-        if (!hits.length) return;
-        const { r, c } = hits[0].object.userData || {};
-        if (typeof r !== 'number' || typeof c !== 'number') return;
-
-        const myTurnColor = state.mode === 'friend' ? state.playerSide : 'w';
-        if (state.boardSkillMode) {
-          const caster = state.board[state.boardSkillMode.r]?.[state.boardSkillMode.c];
-          if (caster && caster.specialId && (caster.skillCd || 0) <= 0) {
-            const kind = caster.specialId === 'frostmage' ? 'frost' : caster.specialId === 'sapper' ? 'mine' : caster.specialId === 'architect' ? 'wall' : caster.specialId === 'sniper' ? 'sniper' : 'heal';
-            const payload = { kind, r, c, color: caster.color, star: caster.specialStar || 0, dmg: 55 + (caster.specialStar || 0) * 15, heal: 45 + (caster.specialStar || 0) * 12 };
-            if ((kind === 'mine' || kind === 'frost' || kind === 'wall') && (state.board[r][c] || state.walls.has(`${r},${c}`) || state.mines.has(`${r},${c}`))) {
-              showToast('빈 칸을 선택하세요.');
-              return;
+        } else {
+          // 포인터 락이 막힌 환경: 화면 내 상대 이동량으로 회전
+          if (lastMouseX !== null && lastMouseY !== null) {
+            const dx = e.clientX - lastMouseX;
+            const dy = e.clientY - lastMouseY;
+            if (Math.abs(dx) < window.innerWidth * 0.35 && Math.abs(dy) < window.innerHeight * 0.35) {
+              if (arenaMouseDown || e.buttons > 0 || !state.touchHud) {
+                fpsYaw -= dx * sens;
+                fpsPitch = Math.max(-1.1, Math.min(1.1, fpsPitch - dy * sens));
+              }
             }
-            caster.skillCd = getSpecialSkillCooldown(caster.specialStar || 0);
-            roomSync.applyBoardSkill(payload);
-            if (state.mode === 'friend') roomSync.send('board_skill', payload);
-            state.boardSkillMode = null;
-            state.selected = null;
-            clearHighlights();
-            scheduleAiTurn();
-            roomSync.flushPendingMoves();
-            return;
-          }
-          state.boardSkillMode = null;
-        }
-
-        if (state.selected) {
-          const { r: sr, c: sc } = state.selected;
-          if (sr === r && sc === c) {
-            state.selected = null;
-            clearHighlights();
-            updateTurnBadge();
-            return;
-          }
-          const legal = getLegalMoves(sr, sc);
-          if (legal.some(([nr, nc]) => nr === r && nc === c)) {
-            beginBoardMove(sr, sc, r, c, false);
-            return;
           }
         }
-
-        const clicked = state.board[r][c];
-        if (clicked && clicked.color === state.turn && clicked.color === myTurnColor) {
-          state.selected = { r, c };
-          showHighlights(r, c);
-          updateTurnBadge();
-        } else {
-          state.selected = null;
-          clearHighlights();
-          updateTurnBadge();
-        }
-      }
-
-      function triggerVictory(playerWon) {
-        if (document.pointerLockElement === renderer.domElement) {
-          document.exitPointerLock?.();
-        }
-        setPhase('gameover');
-        const titleEl = document.getElementById('gameover-title');
-        const descEl = document.getElementById('gameover-desc');
-        if (playerWon) {
-          state.gold += 300;
-          syncGoldUI();
-          saveProgress();
-          if (titleEl) titleEl.textContent = 'VICTORY';
-          if (descEl) descEl.textContent = '상대 킹을 쓰러뜨렸습니다! +300G 보상을 획득했습니다.';
-        } else {
-          if (titleEl) titleEl.textContent = 'DEFEAT';
-          if (descEl) descEl.textContent = '아군 킹이 쓰러졌습니다. 다시 도전해 보세요!';
-        }
-        document.getElementById('gameover-modal')?.classList.remove('hidden');
-      }
-
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+      });
+      window.addEventListener('mouseup', () => { arenaMouseDown = false; });
       function endArenaDuel(playerWon, fromRemote = false) {
+        if (!state.duel || state.duel.ended) return;
+        state.duel.ended = true;
         const d = state.duel;
-        if (!d || d.ended) return;
-        d.ended = true;
         const localSide = state.mode === 'friend' ? state.playerSide : 'w';
+        clearDuelCountdown();
+        setDuelPaused(false);
+        kingSlamAnim = null;
+        pawnChargeAnim = null;
+
         if (!fromRemote && state.mode === 'friend') {
           roomSync.send('duel_end', { playerWon });
         }
 
-        clearDuelCountdown();
-        kingSlamAnim = null;
-        pawnChargeAnim = null;
-        viewKick = 0;
-        camShake = 0;
-        if (activeMeleeSlash) { vfxGroup.remove(activeMeleeSlash.mesh); activeMeleeSlash = null; }
         while (projectiles.length) { vfxGroup.remove(projectiles.pop().mesh); }
         while (burstParticles.length) { vfxGroup.remove(burstParticles.pop().mesh); }
         while (shockRings.length) { vfxGroup.remove(shockRings.pop().mesh); }
@@ -2701,6 +3265,7 @@
 
         const loserIsKing = loser.type === 'k';
         state.duel = null;
+        stopArenaLockLoop();
         if (document.pointerLockElement === renderer.domElement) {
           document.exitPointerLock?.();
         }
@@ -2798,9 +3363,14 @@
 
       function syncCrosshairLockState() {
         const ch = document.getElementById('crosshair');
+        const cur = document.getElementById('shift-lock-cursor');
         if (!ch) return;
-        ch.style.borderColor = pointerLocked ? 'rgba(250, 204, 21, 0.9)' : 'rgba(125, 211, 252, 0.65)';
-        ch.style.transform = pointerLocked ? 'translate(-50%, -50%) scale(1.12)' : 'translate(-50%, -50%) scale(0.95)';
+        const isLocked = document.pointerLockElement === renderer.domElement;
+        const showArenaLock = state.phase === 'arena' && !state.duel?.paused && !state.touchHud;
+        ch.classList.toggle('locked', isLocked);
+        ch.classList.toggle('fallback-lock', !isLocked && state.phase === 'arena');
+        if (cur) cur.style.display = showArenaLock ? 'block' : 'none';
+        renderer.domElement.style.cursor = showArenaLock ? 'none' : '';
       }
 
       document.addEventListener('pointerlockchange', () => {
@@ -2874,7 +3444,8 @@
 
           if (stats.ranged) {
             const aim = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation).normalize();
-            spawnProjectile(d.p1Pos.clone().add(new THREE.Vector3(0, -0.1, 0)), aim, 28, dmg, true, stats.color, isCrit);
+            const shotOrigin = camera.position.clone().addScaledVector(aim, 0.75).add(new THREE.Vector3(0, -0.14, 0));
+            spawnProjectile(shotOrigin, aim, 28, dmg, true, stats.color, isCrit);
             if (state.mode === 'friend') roomSync.send('duel_hit', { dmg: 0, isCrit, kind: 'projectile', color: stats.color });
           } else {
             spawnMeleeArc(d.p1Pos, forward, stats.color, 1.0, false);
@@ -2947,8 +3518,9 @@
             return;
           }
           if (specialId === 'sniper') {
-            spawnProjectile(d.p1Pos.clone().add(new THREE.Vector3(0, -0.05, 0)), aimBase, 52, dmg * 1.45, true, 0xa855f7, true);
-            spawnShockRing(d.p1Pos.clone().addScaledVector(forward, 1.6).setY(1.2), 0xc084fc, 2.2);
+            const shotOrigin = camera.position.clone().addScaledVector(aimBase, 0.9).add(new THREE.Vector3(0, -0.08, 0));
+            spawnProjectile(shotOrigin, aimBase, 52, dmg * 1.45, true, 0xa855f7, true);
+            spawnShockRing(d.p1Pos.clone().addScaledVector(forward, 1.6).setY(camera.position.y - 0.5), 0xc084fc, 2.2);
             camShake = Math.max(camShake, 0.35);
             showToast('저격병: 관통 저격탄!');
             return;
@@ -2987,11 +3559,12 @@
             return;
           }
           if (specialId === 'frostmage') {
+            const shotOrigin = camera.position.clone().addScaledVector(aimBase, 0.8).add(new THREE.Vector3(0, -0.1, 0));
             for (let s = -2; s <= 2; s++) {
               const spread = aimBase.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s * 0.12);
-              spawnProjectile(d.p1Pos.clone().add(new THREE.Vector3(0, -0.08, 0)), spread, 34, dmg * 0.55, true, 0x06b6d4, isCrit);
+              spawnProjectile(shotOrigin, spread, 34, dmg * 0.55, true, 0x06b6d4, isCrit);
             }
-            spawnShockRing(d.p1Pos.clone().addScaledVector(forward, 2.0).setY(0.16), 0x22d3ee, 5.2);
+            spawnShockRing(d.p1Pos.clone().addScaledVector(forward, 2.0).setY(d.p1Pos.y + 0.16), 0x22d3ee, 5.2);
             spawnBurst(d.p1Pos.clone().addScaledVector(forward, 2.0).add(new THREE.Vector3(0, 1.0, 0)), 0x67e8f9, 26, 9.0);
             camShake = Math.max(camShake, 0.32);
             showToast('빙결사: 프로스트 노바!');
@@ -3003,9 +3576,10 @@
         if (d.playerPiece.type === 'p') { pawnChargeAnim = { t: 0, duration: 0.36, dealt: false }; return; }
         if (stats.ranged) {
           const aimBase = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation).normalize();
+          const shotOrigin = camera.position.clone().addScaledVector(aimBase, 0.8).add(new THREE.Vector3(0, -0.12, 0));
           for (let s = -1; s <= 1; s++) {
             const spread = aimBase.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s * 0.14);
-            spawnProjectile(d.p1Pos.clone().add(new THREE.Vector3(0, -0.1, 0)), spread, 30, dmg * 0.6, true, stats.color, isCrit);
+            spawnProjectile(shotOrigin, spread, 30, dmg * 0.6, true, stats.color, isCrit);
           }
           if (state.mode === 'friend') roomSync.send('duel_hit', { dmg: 0, isCrit, kind: 'skill_volley', color: stats.color });
         } else {
@@ -3061,9 +3635,14 @@
           p2Pos: new THREE.Vector3(enemyStart.x, 0, enemyStart.z),
           p1Hp: playerPiece.hp, p1MaxHp: playerPiece.maxHp,
           p2Hp: enemyPiece.hp, p2MaxHp: enemyPiece.maxHp,
+          lastLocalHitAt: 0,
+          ended: false,
           atkCd: 0, skillCd: 0, dashCd: 0,
           aiFireCd: 1.0, aiSkillCd: 2.8, aiDodgeCd: 1.8, aiStrafeDir: 1, aiStrafeTimer: 1.2,
-          countdownActive: true
+          countdownActive: true,
+          paused: false,
+          trainLaunchVel: new THREE.Vector3(),
+          jumpY: 0, jumpVy: 0, jumpCd: 0
         };
 
         state.combo = 0;
@@ -3087,61 +3666,112 @@
         buildViewModel(playerPiece.type, p1Stats.color);
         updateArenaHpBars();
 
-        if (!state.touchHud) {
-          const lockPromise = renderer.domElement.requestPointerLock?.();
-          if (lockPromise && typeof lockPromise.catch === 'function') lockPromise.catch(() => {});
-        }
+        requestArenaPointerLock();
         syncCrosshairLockState();
+        startArenaLockLoop();
         startDuelCountdown();
-        showToast('체스판 결투 시작!');
-      }
-
-      function knockBystandersInRadius(center, radius, force = 15, color = 0xfacc15) {
-        if (!state.duel || !state.duel.bystanderStates) return;
-        state.duel.bystanderStates.forEach(bs => {
-          if (bs.knocked) return;
-          const dist = bs.piece.mesh.position.clone().setY(0).distanceTo(center.clone().setY(0));
-          if (dist <= radius) {
-            bs.knocked = true;
-            const push = bs.piece.mesh.position.clone().sub(center).setY(0);
-            if (push.lengthSq() < 0.001) push.set(Math.random() - 0.5, 0, Math.random() - 0.5);
-            push.normalize();
-            const vel = push.multiplyScalar(force * (0.7 + Math.random() * 0.6));
-            vel.y = 7.5 + Math.random() * 6.0;
-            const spin = new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14);
-            flyingPieces.push({ mesh: bs.piece.mesh, vel, spin, life: 1.8 });
-            spawnBurst(bs.piece.mesh.position.clone().add(new THREE.Vector3(0, 1.1, 0)), color, 10, 6.2);
+        // 카운트다운 종료 시점에도 한 번 더 포인터 락 시도
+        duelCountdownTimers.push(setTimeout(() => {
+          if (state.phase === 'arena' && state.duel && !state.duel.paused) {
+            requestArenaPointerLock();
           }
-        });
+        }, 2600));
+        showToast('체스판 결투 시작! (클릭 시 마우스 고정)');
       }
 
-      function updateArenaHpBars() {
-        if (!state.duel) return;
-        const d = state.duel;
-        const p1Ratio = Math.max(0, d.p1Hp / d.p1MaxHp);
-        const p2Ratio = Math.max(0, d.p2Hp / d.p2MaxHp);
-        document.getElementById('p1-hp-bar').style.width = `${p1Ratio * 100}%`;
-        document.getElementById('p2-hp-bar').style.width = `${p2Ratio * 100}%`;
+      function setDuelPaused(paused) {
+        const modal = document.getElementById('duel-pause-modal');
+        if (state.duel) state.duel.paused = !!paused;
+        if (modal) modal.classList.toggle('hidden', !paused);
+        if (paused) stopArenaLockLoop();
+        else if (state.phase === 'arena' && state.duel) startArenaLockLoop();
+      }
 
-        const crackOverlay = document.getElementById('crack-overlay');
-        if (crackOverlay) {
-          document.getElementById('crack-lvl-1').style.display = p1Ratio <= 0.75 ? 'block' : 'none';
-          document.getElementById('crack-lvl-2').style.display = p1Ratio <= 0.50 ? 'block' : 'none';
-          document.getElementById('crack-lvl-3').style.display = p1Ratio <= 0.25 ? 'block' : 'none';
-        }
+      function requestArenaPointerLock() {
+        if (state.touchHud || pointerLockInFlight) return;
+        const canvasEl = renderer.domElement;
+        if (!canvasEl || document.pointerLockElement === canvasEl) return;
+        const nowMs = performance.now();
+        if (nowMs - lastPointerLockAttempt < 400) return;
+        lastPointerLockAttempt = nowMs;
+        pointerLockInFlight = true;
 
-        const dangerEl = document.getElementById('danger-vignette');
-        if (dangerEl) {
-          const danger = p1Ratio <= 0.45 ? Math.min(0.85, ((0.45 - p1Ratio) / 0.45) * 0.85) : 0;
-          dangerEl.style.opacity = String(danger);
+        const finishAttempt = (blocked) => {
+          pointerLockInFlight = false;
+          if (blocked) pointerLockBlockedByEnv = true;
+          syncCrosshairLockState();
+        };
+
+        try {
+          const req = canvasEl.requestPointerLock?.();
+          if (req && typeof req.then === 'function') {
+            req.then(() => finishAttempt(false), () => finishAttempt(true));
+          } else {
+            finishAttempt(false);
+          }
+        } catch (_) {
+          finishAttempt(true);
         }
+      }
+
+      function startArenaLockLoop() {
+        stopArenaLockLoop();
+        if (state.touchHud) return;
+        pointerLockBlockedByEnv = false;
+        lastVirtualPointer = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5 };
+        arenaLockInterval = setInterval(() => {
+          if (state.phase !== 'arena' || !state.duel || state.duel.paused) {
+            stopArenaLockLoop();
+            return;
+          }
+          if (document.pointerLockElement !== renderer.domElement && !pointerLockBlockedByEnv) {
+            requestArenaPointerLock();
+          }
+          syncCrosshairLockState();
+        }, 2000);
+      }
+
+      function stopArenaLockLoop() {
+        if (arenaLockInterval) {
+          clearInterval(arenaLockInterval);
+          arenaLockInterval = null;
+        }
+        pointerLockInFlight = false;
+        lastVirtualPointer = null;
+      }
+
+      function schedulePointerLockRetries() {
+        clearTimeout(pointerLockRetryTimer);
+        pointerLockBlockedByEnv = false;
+        pointerLockRetryTimer = setTimeout(() => {
+          if (state.phase === 'arena' && state.duel && !state.duel.paused && !state.touchHud) {
+            requestArenaPointerLock();
+          }
+        }, 1200);
+      }
+
+      function syncCrosshairLockState() {
+        const ch = document.getElementById('crosshair');
+        if (!ch) return;
+        const isLocked = document.pointerLockElement === renderer.domElement;
+        const showArenaLock = state.phase === 'arena' && !state.duel?.paused && !state.touchHud;
+        ch.classList.toggle('locked', isLocked);
+        ch.classList.toggle('fallback-lock', !isLocked && state.phase === 'arena');
+        renderer.domElement.style.cursor = showArenaLock ? 'none' : '';
       }
 
       renderer.domElement.addEventListener('mousedown', e => {
         if (state.phase === 'arena') {
+          if (state.duel?.paused) return;
+          arenaMouseDown = true;
+          lastMouseX = e.clientX;
+          lastMouseY = e.clientY;
           if (document.pointerLockElement !== renderer.domElement) {
-            const p = renderer.domElement.requestPointerLock?.();
-            if (p && typeof p.catch === 'function') p.catch(() => {});
+            pointerLockBlockedByEnv = false;
+            lastPointerLockAttempt = 0;
+            requestArenaPointerLock();
+          } else if (state.duel) {
+            state.duel.pointerLockEverAcquired = true;
           }
           if (e.button === 0) firePlayerAttack(false);
           if (e.button === 2) firePlayerAttack(true);
@@ -3592,6 +4222,7 @@
       buildBoard();
       buildArena();
       initBoardState();
+      renderGachaRateTable();
       syncUpgradeButtonsUI();
       syncGoldUI();
       syncMobileCfgUI();
@@ -3605,32 +4236,14 @@
 
       function animate(now) {
         requestAnimationFrame(animate);
-        const dt = Math.min(0.05, (now - lastTime) / 1000);
-        lastTime = now;
-
-        const aspect = window.innerWidth / window.innerHeight;
-        const portraitBoost = aspect < 0.8 ? 1.42 : 1.0;
+        const frameNow = typeof now === 'number' ? now : performance.now();
+        const dt = Math.min(0.05, Math.max(0.001, (frameNow - lastTime) / 1000));
+        lastTime = frameNow;
+        const portraitBoost = window.innerHeight > window.innerWidth ? 1.25 : 1.0;
 
         if (state.phase === 'lobby') {
-          lobbyAngle += dt * 0.34;
-          const orbitRadius = 19.2 * portraitBoost;
-          const orbitHeight = 11.4 * portraitBoost + Math.sin(lobbyAngle * 0.7) * 1.4;
-          camera.position.set(
-            Math.sin(lobbyAngle) * orbitRadius,
-            orbitHeight,
-            Math.cos(lobbyAngle) * orbitRadius
-          );
-          camera.lookAt(0, 0.9, 0);
-        } else if (state.phase === 'board') {
-          const desiredYaw = (state.mode === 'friend' && state.playerSide === 'b') ? Math.PI : 0;
-          if (keys['ArrowLeft']) boardCamYaw += dt * 1.85;
-          if (keys['ArrowRight']) boardCamYaw -= dt * 1.85;
-          if (keys['ArrowUp']) boardCamPitch = Math.min(1.32, boardCamPitch + dt * 1.2);
-          if (keys['ArrowDown']) boardCamPitch = Math.max(0.36, boardCamPitch - dt * 1.2);
-          if (!keys['ArrowLeft'] && !keys['ArrowRight']) {
-            const delta = Math.atan2(Math.sin(desiredYaw - boardCamYaw), Math.cos(desiredYaw - boardCamYaw));
-            boardCamYaw += delta * Math.min(1, dt * 6);
-          }
+          lobbyAngle += dt * 0.22;
+          boardCamYaw = lobbyAngle;
 
           const dist = boardCamDist * portraitBoost;
           const horizDist = Math.cos(boardCamPitch) * dist;
@@ -3681,12 +4294,82 @@
               p.hpFill.style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;
             }
           }
+        } else if (state.phase === 'board') {
+          const mySide = state.mode === 'friend' ? state.playerSide : 'w';
+          const targetYaw = mySide === 'b' ? Math.PI : 0;
+          const yawDiff = Math.atan2(Math.sin(targetYaw - boardCamYaw), Math.cos(targetYaw - boardCamYaw));
+          boardCamYaw += yawDiff * Math.min(1, dt * 7);
+
+          const dist = boardCamDist * portraitBoost;
+          const horizDist = Math.cos(boardCamPitch) * dist;
+          const targetPos = new THREE.Vector3(
+            Math.sin(boardCamYaw) * horizDist,
+            Math.sin(boardCamPitch) * dist,
+            Math.cos(boardCamYaw) * horizDist
+          );
+          camera.position.lerp(targetPos, Math.min(1, dt * 9));
+          camera.lookAt(0, 0, 0);
+
+          if (state.moveAnim) {
+            const anim = state.moveAnim;
+            anim.t += dt / anim.duration;
+            const u = Math.min(1, anim.t);
+            const ease = u * u * (3 - 2 * u);
+            anim.attacker.mesh.position.lerpVectors(anim.startPos, anim.endPos, ease);
+            anim.attacker.mesh.position.y = Math.sin(u * Math.PI) * 1.15;
+            if (u >= 1) {
+              state.moveAnim = null;
+              anim.attacker.mesh.position.y = 0;
+              finishBoardMove(anim);
+            }
+          }
+
+          const tNow = frameNow * 0.004;
+          state.luckyBoxes.forEach(box => {
+            box.mesh.rotation.y += dt * 1.8;
+            box.mesh.position.y = Math.sin(tNow * 1.2 + box.r) * 0.14;
+          });
+          if (selectedRingMesh) {
+            const s = 1 + Math.sin(tNow * 1.4) * 0.06;
+            selectedRingMesh.scale.set(s, s, 1);
+          }
+          highlightMeshes.forEach(marker => {
+            const off = marker.userData.phaseOffset || 0;
+            const pulse = 1 + Math.sin(tNow + off) * 0.08;
+            marker.scale.set(pulse, 1, pulse);
+            marker.children.forEach(ch => {
+              if (ch.userData && ch.userData.isCore) {
+                ch.rotation.y += dt * 2.4;
+                ch.position.y = 0.34 + Math.sin(tNow * 1.5 + off) * 0.08;
+              }
+            });
+          });
+
+          for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+            const p = state.board[r][c];
+            if (!p || !p.hpEl) continue;
+            const proj = p.mesh.position.clone().add(new THREE.Vector3(0, 3.35, 0)).project(camera);
+            if (proj.z > 1) p.hpEl.style.display = 'none';
+            else {
+              p.hpEl.style.display = 'block';
+              p.hpEl.style.left = `${(proj.x * 0.5 + 0.5) * window.innerWidth}px`;
+              p.hpEl.style.top = `${(-proj.y * 0.5 + 0.5) * window.innerHeight}px`;
+              p.hpFill.style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;
+            }
+          }
         } else if (state.phase === 'arena' && state.duel) {
           const d = state.duel;
           const stats = PIECE_STATS[d.playerPiece.type];
           const b = getCombatBonuses();
 
-          if (d.countdownActive) {
+          if (d.paused) {
+            camera.position.set(d.p1Pos.x, d.p1Pos.y + 1.8 + (d.jumpY || 0), d.p1Pos.z);
+            camera.up.set(0, 1, 0);
+            camera.rotation.order = 'YXZ';
+            camera.rotation.set(fpsPitch, fpsYaw, 0);
+            d.enemyMesh.position.copy(d.p2Pos);
+            d.enemyMesh.lookAt(d.p1Pos.x, d.p2Pos.y, d.p1Pos.z);
+          } else if (d.countdownActive) {
             camera.position.set(d.p1Pos.x, 1.8, d.p1Pos.z);
             camera.up.set(0, 1, 0);
             camera.rotation.order = 'YXZ';
@@ -3733,7 +4416,45 @@
             d.p1Pos.z += move.z * speed * dt;
           }
 
-          let jumpOffset = 0;
+          // 포인터 락이 막힌 환경에서 마우스를 화면 좌/우 끝에 대고 있으면 계속 회전하도록 보강
+          if (document.pointerLockElement !== renderer.domElement && !state.touchHud && lastMouseX !== null) {
+            const edge = 32;
+            const maxTurnSpeed = 7.5 * (state.mobileSens || 1.0);
+            if (lastMouseX <= edge) {
+              const strength = Math.max(0.35, 1 - lastMouseX / edge);
+              fpsYaw += maxTurnSpeed * strength * dt;
+            } else if (lastMouseX >= window.innerWidth - edge) {
+              const distFromRight = Math.max(0, window.innerWidth - lastMouseX);
+              const strength = Math.max(0.35, 1 - distFromRight / edge);
+              fpsYaw -= maxTurnSpeed * strength * dt;
+            }
+          }
+
+          // 기물별 / 특수기물별 점프 로직 (기존 기물·맵·UI 불변)
+          d.jumpCd = Math.max(0, (d.jumpCd || 0) - dt);
+          if ((keys['KeyJ'] || keys['KeyC']) && d.jumpCd <= 0 && (d.jumpY || 0) <= 0.01) {
+            const jumpTable = {
+              p: 6.2, n: 10.2, r: 12.6, b: 8.4, q: 9.2, k: 16.5,
+              sapper: 7.4, architect: 8.6, sniper: 11.0, vanguard: 9.6, healer: 8.2, frostmage: 9.0, hacker: 10.5
+            };
+            const key = d.playerPiece.specialId || d.playerPiece.type;
+            d.jumpVy = jumpTable[key] || 7.5;
+            d.jumpCd = key === 'b' ? 3.0 : 0.75;
+            if (d.playerPiece.type === 'q') {
+              d.p1Pos.x -= forward.x * 2.2;
+              d.p1Pos.z -= forward.z * 2.2;
+            }
+          }
+          if ((d.jumpY || 0) > 0 || (d.jumpVy || 0) !== 0) {
+            d.jumpY = (d.jumpY || 0) + (d.jumpVy || 0) * dt;
+            d.jumpVy = (d.jumpVy || 0) - 24.0 * dt;
+            if (d.jumpY <= 0) {
+              d.jumpY = 0;
+              d.jumpVy = 0;
+            }
+          }
+
+          let jumpOffset = d.jumpY || 0;
           if (pawnChargeAnim) {
             pawnChargeAnim.t += dt / pawnChargeAnim.duration;
             const u = Math.min(1, pawnChargeAnim.t);
@@ -3781,8 +4502,122 @@
           }
 
           const boardBound = TILE_SIZE * 3.8;
-          d.p1Pos.x = Math.max(-boardBound, Math.min(boardBound, d.p1Pos.x));
-          d.p1Pos.z = Math.max(-boardBound, Math.min(boardBound, d.p1Pos.z));
+          const roomBound = 46.2;
+          const prevX = d.p1Pos.x;
+          const prevZ = d.p1Pos.z;
+          d.p1Pos.x = Math.max(-roomBound, Math.min(roomBound, d.p1Pos.x));
+          d.p1Pos.z = Math.max(-roomBound, Math.min(roomBound, d.p1Pos.z));
+
+          const deskEnvObj = boardGroup.getObjectByName('desk_arena_env');
+          const colliders = deskEnvObj?.userData?.colliders || [];
+          const footY = d.p1Pos.y + (d.jumpY || 0);
+          const pad = 0.75;
+
+          // 관절형 장난감 기차 주행 및 접선 방향 회전 (방 바닥 -23.72)
+          if (toyTrainRig) {
+            trainOrbitAngle = (trainOrbitAngle + dt * 0.42) % (Math.PI * 2);
+            toyTrainRig.hitCooldown = Math.max(0, (toyTrainRig.hitCooldown || 0) - dt);
+            for (const c of toyTrainRig.cars) {
+              const ang = trainOrbitAngle + c.offsetAngle;
+              const tx = Math.cos(ang) * toyTrainRig.radius;
+              const tz = Math.sin(ang) * toyTrainRig.radius;
+              c.mesh.position.set(tx, -23.72, tz);
+              // 원형 궤도의 접선 방향을 바라보도록 회전
+              const tangentX = -Math.sin(ang);
+              const tangentZ = Math.cos(ang);
+              c.mesh.rotation.y = Math.atan2(-tangentZ, tangentX);
+
+              if (!state.godMode && toyTrainRig.hitCooldown <= 0) {
+                const dx = d.p1Pos.x - tx;
+                const dz = d.p1Pos.z - tz;
+                const horizDist = Math.hypot(dx, dz);
+                if (horizDist < c.radius + 1.25 && Math.abs(footY - (-23.72)) < 2.8) {
+                  const trainDmg = 50;
+                  d.p1Hp = Math.max(0, d.p1Hp - trainDmg);
+                  toyTrainRig.hitCooldown = 0.85;
+                  const inv = horizDist > 0.001 ? 1 / horizDist : 1;
+                  const pushX = dx * inv;
+                  const pushZ = dz * inv;
+                  d.trainLaunchVel = d.trainLaunchVel || new THREE.Vector3();
+                  d.trainLaunchVel.set(pushX * 36 + tangentX * 12, 0, pushZ * 36 + tangentZ * 12);
+                  d.jumpVy = Math.max(d.jumpVy || 0, 16.5);
+                  d.jumpY = Math.max(d.jumpY || 0, 0.35);
+                  updateArenaHpBars();
+                  const crackOverlay = document.getElementById('crack-overlay');
+                  if (crackOverlay) {
+                    document.getElementById('crack-lvl-1').style.display = 'block';
+                    document.getElementById('crack-lvl-2').style.display = 'block';
+                    if (d.p1Hp / d.p1MaxHp <= 0.55) document.getElementById('crack-lvl-3').style.display = 'block';
+                    crackOverlay.style.opacity = '1';
+                  }
+                  spawnDamagePopup(trainDmg, true, false);
+                  camShake = Math.max(camShake, 0.85);
+                  showToast('장난감 기차에 치였습니다! -50 (강한 넉백)');
+                }
+              }
+            }
+          }
+
+          if (d.trainLaunchVel && d.trainLaunchVel.lengthSq() > 0.01) {
+            d.p1Pos.x += d.trainLaunchVel.x * dt;
+            d.p1Pos.z += d.trainLaunchVel.z * dt;
+            d.trainLaunchVel.multiplyScalar(Math.pow(0.08, dt));
+          }
+
+          // 수평 충돌 (발이 상판 위가 아닐 때만 벽처럼 부딪침; 책장은 높이 전체를 막음)
+          for (const box of colliders) {
+            const boxPad = box.isShelf ? pad + 1.1 : pad;
+            const insideX = d.p1Pos.x > box.minX - boxPad && d.p1Pos.x < box.maxX + boxPad;
+            const insideZ = d.p1Pos.z > box.minZ - boxPad && d.p1Pos.z < box.maxZ + boxPad;
+            const blocksHorizontally = box.isShelf
+              ? true
+              : (footY < box.topY - 0.65);
+            if (insideX && insideZ && blocksHorizontally) {
+              const wasInsideX = prevX > box.minX - boxPad && prevX < box.maxX + boxPad;
+              const wasInsideZ = prevZ > box.minZ - boxPad && prevZ < box.maxZ + boxPad;
+              if (!wasInsideX) {
+                d.p1Pos.x = prevX;
+              } else if (!wasInsideZ) {
+                d.p1Pos.z = prevZ;
+              } else {
+                const distLeft = Math.abs(d.p1Pos.x - (box.minX - boxPad));
+                const distRight = Math.abs((box.maxX + boxPad) - d.p1Pos.x);
+                if (distLeft < distRight) d.p1Pos.x = box.minX - boxPad;
+                else d.p1Pos.x = box.maxX + boxPad;
+              }
+            }
+          }
+          // 밟을 수 있는 바닥/책상/의자 높이 계산 (책상 밖으로 나가면 방 바닥 -24.0까지 중력으로 자연 낙하)
+          let supportY = -24.0;
+          for (const box of colliders) {
+            if (box.isShelf) continue;
+            if (d.p1Pos.x >= box.minX - 0.3 && d.p1Pos.x <= box.maxX + 0.3 &&
+                d.p1Pos.z >= box.minZ - 0.3 && d.p1Pos.z <= box.maxZ + 0.3) {
+              if (footY >= box.topY - 1.2) {
+                supportY = Math.max(supportY, box.topY);
+              }
+            }
+          }
+          const groundY = supportY;
+          d.fallVy = d.fallVy || 0;
+          if ((d.jumpY || 0) <= 0.01 && (d.jumpVy || 0) === 0) {
+            if (d.p1Pos.y > groundY + 0.03) {
+              d.fallVy -= 30.0 * dt;
+              d.p1Pos.y += d.fallVy * dt;
+              if (d.p1Pos.y <= groundY) {
+                d.p1Pos.y = groundY;
+                d.fallVy = 0;
+              }
+            } else if (d.p1Pos.y < groundY - 0.03) {
+              d.p1Pos.y += (groundY - d.p1Pos.y) * Math.min(1, dt * 16);
+              d.fallVy = 0;
+            } else {
+              d.p1Pos.y = groundY;
+              d.fallVy = 0;
+            }
+          } else {
+            d.fallVy = 0;
+          }
 
           if (state.mode === 'friend') {
             d.syncTimer = (d.syncTimer || 0) - dt;
@@ -3848,18 +4683,25 @@
               spawnShockRing(d.p2Pos.clone().setY(0.12), 0xf43f5e, 2.0);
             }
 
-            d.p2Pos.x = Math.max(-boardBound, Math.min(boardBound, d.p2Pos.x));
-            d.p2Pos.z = Math.max(-boardBound, Math.min(boardBound, d.p2Pos.z));
+            d.p2Pos.x = Math.max(-roomBound, Math.min(roomBound, d.p2Pos.x));
+            d.p2Pos.z = Math.max(-roomBound, Math.min(roomBound, d.p2Pos.z));
+            let p2GroundY = -24.0;
+            for (const box of colliders) {
+              if (d.p2Pos.x >= box.minX - 0.3 && d.p2Pos.x <= box.maxX + 0.3 &&
+                  d.p2Pos.z >= box.minZ - 0.3 && d.p2Pos.z <= box.maxZ + 0.3 && box.isDesk) {
+                p2GroundY = Math.max(p2GroundY, 0.0);
+              }
+            }
+            d.p2Pos.y = p2GroundY;
             d.enemyMesh.position.copy(d.p2Pos);
-            d.enemyMesh.lookAt(d.p1Pos.x, 0, d.p1Pos.z);
+            d.enemyMesh.lookAt(d.p1Pos.x, d.p2Pos.y, d.p1Pos.z);
 
             d.aiSkillCd = (d.aiSkillCd || 0) - dt;
-            if (d.aiSkillCd <= 0 && distToPlayer < (defStats.ranged ? 16.5 : 8.5)) {
+            if (d.aiSkillCd <= 0) {
               d.aiSkillCd = diffCfg.skillCd / enrage;
               if (defStats.ranged) {
-                const aimBase = d.p1Pos.clone().sub(d.p2Pos.clone().add(new THREE.Vector3(0, 1.5, 0))).normalize();
                 for (let s = -1; s <= 1; s++) {
-                  const spread = aimBase.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s * 0.14);
+                  const spread = dirToPlayer.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s * 0.14);
                   spawnProjectile(d.p2Pos.clone().add(new THREE.Vector3(0, 1.5, 0)), spread, 25, defStats.atk * 0.65 * diffCfg.dmgScale, false, defStats.color);
                 }
               } else {
@@ -3896,15 +4738,23 @@
                 predicted.x += d.remoteVel.x * ageSec;
                 predicted.z += d.remoteVel.z * ageSec;
               }
-              predicted.x = Math.max(-boardBound, Math.min(boardBound, predicted.x));
-              predicted.z = Math.max(-boardBound, Math.min(boardBound, predicted.z));
+              predicted.x = Math.max(-roomBound, Math.min(roomBound, predicted.x));
+              predicted.z = Math.max(-roomBound, Math.min(roomBound, predicted.z));
               d.p2Pos.lerp(predicted, Math.min(1, dt * 24));
             }
+            let p2GroundY = -24.0;
+            for (const box of colliders) {
+              if (d.p2Pos.x >= box.minX - 0.3 && d.p2Pos.x <= box.maxX + 0.3 &&
+                  d.p2Pos.z >= box.minZ - 0.3 && d.p2Pos.z <= box.maxZ + 0.3 && box.isDesk) {
+                p2GroundY = Math.max(p2GroundY, 0.0);
+              }
+            }
+            d.p2Pos.y = p2GroundY;
             d.enemyMesh.position.copy(d.p2Pos);
-            d.enemyMesh.lookAt(d.p1Pos.x, 0, d.p1Pos.z);
+            d.enemyMesh.lookAt(d.p1Pos.x, d.p2Pos.y, d.p1Pos.z);
           }
 
-          camera.position.set(d.p1Pos.x, 1.8 + jumpOffset, d.p1Pos.z);
+          camera.position.set(d.p1Pos.x, d.p1Pos.y + 1.8 + jumpOffset, d.p1Pos.z);
           camera.up.set(0, 1, 0);
           camera.rotation.order = 'YXZ';
           camera.rotation.set(fpsPitch - (kingSlamAnim && kingSlamAnim.t >= 0.55 ? 0.35 : 0), fpsYaw, 0);
@@ -3942,11 +4792,23 @@
         for (let i = flyingPieces.length - 1; i >= 0; i--) {
           const fp = flyingPieces[i];
           fp.life -= dt;
-          fp.vel.y -= 22 * dt;
+          fp.vel.y -= 26 * dt;
           fp.mesh.position.addScaledVector(fp.vel, dt);
           fp.mesh.rotation.x += fp.spin.x * dt;
           fp.mesh.rotation.y += fp.spin.y * dt;
           fp.mesh.rotation.z += fp.spin.z * dt;
+          // 바닥(-23.8)에 닿거나 너무 멀리 날아가면 빠르게 축소 후 제거해 공중 잔류 방지
+          const distFromCenter = Math.hypot(fp.mesh.position.x, fp.mesh.position.z);
+          if (fp.mesh.position.y <= -23.8 || distFromCenter > 68) {
+            fp.mesh.position.y = Math.max(-23.8, fp.mesh.position.y);
+            fp.vel.set(0, 0, 0);
+            fp.spin.set(0, 0, 0);
+            fp.life = Math.min(fp.life, 0.14);
+          }
+          if (fp.life <= 0.14) {
+            const s = Math.max(0.01, fp.life / 0.14);
+            fp.mesh.scale.setScalar(s);
+          }
           if (fp.life <= 0) {
             vfxGroup.remove(fp.mesh);
             flyingPieces.splice(i, 1);
@@ -3959,8 +4821,9 @@
           if (state.duel) {
             if (p.fromPlayer) {
               if (p.mesh.position.distanceTo(state.duel.p2Pos.clone().add(new THREE.Vector3(0, 1.5, 0))) < 2.2) {
-                state.duel.p2Hp -= p.dmg;
-                if (state.mode === 'friend') roomSync.send('duel_hit', { dmg: p.dmg, isCrit: p.isCrit });
+                state.duel.p2Hp = Math.max(0, state.duel.p2Hp - p.dmg);
+                state.duel.lastLocalHitAt = performance.now();
+                if (state.mode === 'friend') roomSync.send('duel_hit', { dmg: p.dmg, isCrit: p.isCrit, kind: 'none' });
                 spawnBurst(p.mesh.position, p.isCrit ? 0xfde047 : p.color, p.isCrit ? 18 : 14, 6.5);
                 updateArenaHpBars(); triggerHitmarker(); registerHitCombo(p.isCrit); spawnDamagePopup(p.dmg, p.isCrit, true); hit = true;
               }
