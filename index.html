@@ -171,8 +171,13 @@
     }
     /* Mobile touch HUD (visible only during arena duels when mobile mode is ON) */
     #mobile-touch-hud { position: fixed; inset: 0; z-index: 34; pointer-events: none; }
+    #mobile-look-zone {
+      position: fixed; inset: 0; z-index: 34;
+      background: transparent; border: none;
+      pointer-events: auto; touch-action: none;
+    }
     #mobile-joystick {
-      position: fixed; left: 22px; bottom: 26px; width: 120px; height: 120px;
+      position: fixed; left: 22px; bottom: 26px; width: 120px; height: 120px; z-index: 36;
       border-radius: 999px; background: rgba(15, 23, 42, 0.55);
       border: 1.5px solid rgba(125, 211, 252, 0.55); pointer-events: auto; touch-action: none;
     }
@@ -181,12 +186,9 @@
       margin-left: -24px; margin-top: -24px; border-radius: 999px;
       background: radial-gradient(circle at 35% 35%, #fef08a, #eab308); pointer-events: none;
     }
-    #mobile-look-zone {
-      position: fixed; right: 16px; top: 112px; width: 156px; height: 156px;
-      border-radius: 22px; background: rgba(15, 23, 42, 0.34);
-      border: 1px dashed rgba(250, 204, 21, 0.42); pointer-events: auto; touch-action: none;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 11px; font-weight: 800; color: rgba(254, 240, 138, 0.8);
+    #mobile-action-cluster {
+      position: fixed; right: 20px; bottom: 24px; z-index: 36;
+      display: flex; align-items: flex-end; gap: 12px; pointer-events: none;
     }
     .m-btn {
       pointer-events: auto; touch-action: none; border-radius: 999px;
@@ -498,9 +500,9 @@
 
   <!-- Mobile touch HUD (only shown during arena duels when mobile mode is ON) -->
   <div id="mobile-touch-hud" class="hidden">
+    <div id="mobile-look-zone" aria-label="화면 시점 드래그"></div>
     <div id="mobile-joystick"><div id="mobile-joystick-knob"></div></div>
-    <div id="mobile-look-zone">시점 드래그</div>
-    <div class="fixed right-5 bottom-6 flex items-end gap-3">
+    <div id="mobile-action-cluster">
       <button id="m-btn-dash" type="button" class="m-btn w-14 h-14 bg-emerald-500/90 text-slate-950 text-xs">회피</button>
       <button id="m-btn-skill" type="button" class="m-btn w-16 h-16 bg-sky-400/95 text-slate-950 text-xs">스킬</button>
       <button id="m-btn-atk" type="button" class="m-btn w-20 h-20 btn-gold text-sm">평타</button>
@@ -2484,7 +2486,10 @@
             updateJoystickFromPoint(e.clientX, e.clientY);
           }, { passive: false });
           const endJoyPointer = e => {
-            if (e.pointerId === joyPointerId) resetJoystick();
+            if (e.pointerId === joyPointerId) {
+              try { joyEl.releasePointerCapture?.(e.pointerId); } catch (_) {}
+              resetJoystick();
+            }
           };
           joyEl.addEventListener('pointerup', endJoyPointer);
           joyEl.addEventListener('pointercancel', endJoyPointer);
@@ -2539,7 +2544,10 @@
             applyLookDelta(e.clientX, e.clientY);
           }, { passive: false });
           const endLookPointer = e => {
-            if (e.pointerId === lookPointerId) lookPointerId = null;
+            if (e.pointerId === lookPointerId) {
+              try { lookEl.releasePointerCapture?.(e.pointerId); } catch (_) {}
+              lookPointerId = null;
+            }
           };
           lookEl.addEventListener('pointerup', endLookPointer);
           lookEl.addEventListener('pointercancel', endLookPointer);
