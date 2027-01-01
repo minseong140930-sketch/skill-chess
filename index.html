@@ -1689,9 +1689,11 @@
           }
           if (msg.type === 'duel_state') {
             if (!state.duel || !msg.payload) return;
-            const { x, z, hp, maxHp } = msg.payload;
+            const { x, z, vx, vz, hp, maxHp } = msg.payload;
             if (typeof x === 'number' && typeof z === 'number') {
               state.duel.remoteTargetPos = new THREE.Vector3(x, 0, z);
+              state.duel.remoteVel = new THREE.Vector3(Number(vx) || 0, 0, Number(vz) || 0);
+              state.duel.remoteLastSync = performance.now();
             }
             if (typeof hp === 'number') {
               state.duel.p2Hp = Math.max(0, Math.min(state.duel.p2MaxHp, hp));
@@ -1704,10 +1706,27 @@
           if (msg.type === 'duel_hit') {
             if (!state.duel || !msg.payload) return;
             const dmg = Number(msg.payload.dmg) || 0;
+            const p = msg.payload;
+            const enemyOrigin = state.duel.p2Pos.clone().add(new THREE.Vector3(0, 1.35, 0));
+            const toPlayer = state.duel.p1Pos.clone().sub(enemyOrigin).normalize();
+            if (p.kind === 'projectile') {
+              spawnProjectile(enemyOrigin, toPlayer, 36, 0, false, p.color || 0xf43f5e, !!p.isCrit);
+            } else if (p.kind === 'skill_volley') {
+              for (let s = -1; s <= 1; s++) {
+                const spread = toPlayer.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s * 0.14);
+                spawnProjectile(enemyOrigin, spread, 34, 0, false, p.color || 0x38bdf8, !!p.isCrit);
+              }
+            } else if (p.kind === 'melee') {
+              spawnMeleeArc(state.duel.p2Pos, toPlayer, p.color || 0xf97316, p.isSkill ? 1.55 : 1.0, !!p.isSkill);
+              spawnBurst(enemyOrigin, p.color || 0xf97316, p.isSkill ? 18 : 10, 7.5);
+            } else if (p.kind === 'aoe') {
+              spawnShockRing(state.duel.p2Pos.clone().setY(0.16), p.color || 0xfacc15, 4.6);
+              spawnBurst(enemyOrigin, p.color || 0xfacc15, 20, 8.5);
+            }
             if (dmg > 0 && !state.godMode) {
               state.duel.p1Hp = Math.max(0, state.duel.p1Hp - dmg);
               updateArenaHpBars();
-              spawnDamagePopup(dmg, !!msg.payload.isCrit, false);
+              spawnDamagePopup(dmg, !!p.isCrit, false);
               camShake = Math.max(camShake, 0.25);
             }
           }
@@ -2856,14 +2875,16 @@
           if (stats.ranged) {
             const aim = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation).normalize();
             spawnProjectile(d.p1Pos.clone().add(new THREE.Vector3(0, -0.1, 0)), aim, 28, dmg, true, stats.color, isCrit);
+            if (state.mode === 'friend') roomSync.send('duel_hit', { dmg: 0, isCrit, kind: 'projectile', color: stats.color });
           } else {
             spawnMeleeArc(d.p1Pos, forward, stats.color, 1.0, false);
+            if (state.mode === 'friend') roomSync.send('duel_hit', { dmg: 0, isCrit, kind: 'melee', isSkill: false, color: stats.color });
             const enemyCenter = d.p2Pos.clone().add(new THREE.Vector3(0, 1.4, 0));
             const dist = d.p1Pos.clone().setY(0).distanceTo(d.p2Pos.clone().setY(0));
             const dirToEnemy = enemyCenter.clone().sub(d.p1Pos).setY(0).normalize();
             if (dist < 5.6 && forward.dot(dirToEnemy) > 0.2) {
               d.p2Hp -= dmg;
-              if (state.mode === 'friend') roomSync.send('duel_hit', { dmg, isCrit });
+              if (state.mode === 'friend') roomSync.send('duel_hit', { dmg, isCrit, kind: 'none' });
               spawnBurst(enemyCenter, isCrit ? 0xfde047 : stats.color, isCrit ? 18 : 12, 7.0);
               updateArenaHpBars();
               triggerHitmarker();
@@ -2986,13 +3007,16 @@
             const spread = aimBase.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s * 0.14);
             spawnProjectile(d.p1Pos.clone().add(new THREE.Vector3(0, -0.1, 0)), spread, 30, dmg * 0.6, true, stats.color, isCrit);
           }
+          if (state.mode === 'friend') roomSync.send('duel_hit', { dmg: 0, isCrit, kind: 'skill_volley', color: stats.color });
         } else {
           const slamPos = d.p1Pos.clone().addScaledVector(forward, 2.2);
           spawnShockRing(slamPos.clone().setY(0.14), stats.color, 4.4);
           spawnBurst(slamPos.clone().add(new THREE.Vector3(0, 0.9, 0)), stats.color, 22, 8.5);
+          if (state.mode === 'friend') roomSync.send('duel_hit', { dmg: 0, isCrit, kind: 'aoe', color: stats.color });
           knockBystandersInRadius(slamPos, 4.4, 18, stats.color);
           if (slamPos.distanceTo(d.p2Pos) < 6.0) {
             d.p2Hp -= dmg;
+            if (state.mode === 'friend') roomSync.send('duel_hit', { dmg, isCrit, kind: 'none' });
             updateArenaHpBars();
             triggerHitmarker();
             registerHitCombo(isCrit);
@@ -3763,10 +3787,18 @@
           if (state.mode === 'friend') {
             d.syncTimer = (d.syncTimer || 0) - dt;
             if (d.syncTimer <= 0) {
-              d.syncTimer = 0.08;
+              d.syncTimer = 0.04;
+              const prevX = d.lastSyncX ?? d.p1Pos.x;
+              const prevZ = d.lastSyncZ ?? d.p1Pos.z;
+              const vx = (d.p1Pos.x - prevX) / 0.04;
+              const vz = (d.p1Pos.z - prevZ) / 0.04;
+              d.lastSyncX = d.p1Pos.x;
+              d.lastSyncZ = d.p1Pos.z;
               roomSync.send('duel_state', {
                 x: Number(d.p1Pos.x.toFixed(2)),
                 z: Number(d.p1Pos.z.toFixed(2)),
+                vx: Number(Math.max(-18, Math.min(18, vx)).toFixed(2)),
+                vz: Number(Math.max(-18, Math.min(18, vz)).toFixed(2)),
                 hp: Math.round(d.p1Hp),
                 maxHp: Math.round(d.p1MaxHp)
               });
@@ -3858,7 +3890,15 @@
             }
           } else {
             if (d.remoteTargetPos) {
-              d.p2Pos.lerp(d.remoteTargetPos, Math.min(1, dt * 14));
+              const ageSec = Math.min(0.14, Math.max(0, (performance.now() - (d.remoteLastSync || performance.now())) / 1000));
+              const predicted = d.remoteTargetPos.clone();
+              if (d.remoteVel) {
+                predicted.x += d.remoteVel.x * ageSec;
+                predicted.z += d.remoteVel.z * ageSec;
+              }
+              predicted.x = Math.max(-boardBound, Math.min(boardBound, predicted.x));
+              predicted.z = Math.max(-boardBound, Math.min(boardBound, predicted.z));
+              d.p2Pos.lerp(predicted, Math.min(1, dt * 24));
             }
             d.enemyMesh.position.copy(d.p2Pos);
             d.enemyMesh.lookAt(d.p1Pos.x, 0, d.p1Pos.z);
