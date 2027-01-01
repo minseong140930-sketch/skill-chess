@@ -1433,9 +1433,10 @@
         pollTimer: null,
         lastSeq: 0,
         clientId: 'c_' + Math.random().toString(36).slice(2, 9),
-        // Optional cross-device relay endpoint (e.g. Firebase Realtime DB base URL ending with .json support or custom relay)
-        relayBaseUrl: '',
+        // Optional cross-device relay endpoint (e.g. Firebase Realtime DB base URL)
+        relayBaseUrl: (typeof window !== 'undefined' && window.ROYAL_CHESS_RELAY_URL) ? String(window.ROYAL_CHESS_RELAY_URL).replace(/\/+$/, '') : '',
         roomJoined: false,
+        pendingRemoteMoves: [],
         init() {
           try {
             if ('BroadcastChannel' in window) {
@@ -1460,20 +1461,57 @@
               if (!data || typeof data !== 'object') return;
               const entries = Object.entries(data)
                 .map(([id, val]) => ({ id, ...(val || {}) }))
-                .filter(ev => ev.ts && ev.ts > this.lastSeq)
+                .filter(ev => ev.ts && ev.ts > this.lastSeq && ev.senderId !== this.clientId)
                 .sort((a, b) => a.ts - b.ts);
               for (const ev of entries) {
                 this.lastSeq = Math.max(this.lastSeq, ev.ts);
                 this.handleMessage(ev);
               }
             } catch (_) {}
-          }, 900);
+          }, 700);
         },
         stopPolling() {
           if (this.pollTimer) {
             clearInterval(this.pollTimer);
             this.pollTimer = null;
           }
+        },
+        flushPendingMoves() {
+          if (!this.pendingRemoteMoves.length) return;
+          if (state.phase !== 'board' || state.moveAnim) return;
+          const next = this.pendingRemoteMoves.shift();
+          if (!next) return;
+          if (next.type === 'move') {
+            const { fromR, fromC, toR, toC } = next.payload || {};
+            if (typeof fromR === 'number' && state.board[fromR]?.[fromC]) {
+              beginBoardMove(fromR, fromC, toR, toC, true);
+            }
+          } else if (next.type === 'board_skill') {
+            this.applyBoardSkill(next.payload || {});
+          }
+        },
+        applyBoardSkill(p) {
+          if (p.kind === 'mine' || p.kind === 'frost') {
+            placeMineAt(p.r, p.c, p.color, p.star || 0, p.kind);
+          } else if (p.kind === 'wall') {
+            placeWallAt(p.r, p.c);
+          } else if (p.kind === 'sniper') {
+            const target = state.board[p.r]?.[p.c];
+            if (target) {
+              target.hp = Math.max(0, target.hp - (p.dmg || 55));
+              if (target.hp <= 0) {
+                piecesGroup.remove(target.mesh);
+                target.hpEl?.remove();
+                state.board[p.r][p.c] = null;
+              }
+            }
+          } else if (p.kind === 'heal') {
+            const target = state.board[p.r]?.[p.c];
+            if (target) target.hp = Math.min(target.maxHp, target.hp + (p.heal || 45));
+          }
+          tickBoardCooldowns(state.turn);
+          state.turn = state.turn === 'w' ? 'b' : 'w';
+          updateTurnBadge();
         },
         send(type, payload = {}) {
           if (state.mode !== 'friend' || !state.roomCode) return;
@@ -1509,7 +1547,6 @@
             showToast('한 명이 참여했습니다.');
             const statusEl = document.getElementById('room-status-text');
             if (statusEl) statusEl.textContent = '한 명이 참여했습니다. (흑 팀 입장 완료)';
-            // Host re-announces gameMode so joiner stays aligned
             if (state.playerSide === 'w') {
               this.send('mode_sync', { gameMode: state.gameMode });
             }
@@ -1529,6 +1566,10 @@
             return;
           }
           if (msg.type === 'move') {
+            if (state.phase !== 'board' || state.moveAnim) {
+              this.pendingRemoteMoves.push({ type: 'move', payload: msg.payload || {} });
+              return;
+            }
             const { fromR, fromC, toR, toC } = msg.payload || {};
             if (typeof fromR === 'number' && state.board[fromR]?.[fromC]) {
               beginBoardMove(fromR, fromC, toR, toC, true);
@@ -1536,28 +1577,11 @@
             return;
           }
           if (msg.type === 'board_skill') {
-            const p = msg.payload || {};
-            if (p.kind === 'mine' || p.kind === 'frost') {
-              placeMineAt(p.r, p.c, p.color, p.star || 0, p.kind);
-            } else if (p.kind === 'wall') {
-              placeWallAt(p.r, p.c);
-            } else if (p.kind === 'sniper') {
-              const target = state.board[p.r]?.[p.c];
-              if (target) {
-                target.hp = Math.max(0, target.hp - (p.dmg || 55));
-                if (target.hp <= 0) {
-                  piecesGroup.remove(target.mesh);
-                  target.hpEl?.remove();
-                  state.board[p.r][p.c] = null;
-                }
-              }
-            } else if (p.kind === 'heal') {
-              const target = state.board[p.r]?.[p.c];
-              if (target) target.hp = Math.min(target.maxHp, target.hp + (p.heal || 45));
+            if (state.phase !== 'board' || state.moveAnim) {
+              this.pendingRemoteMoves.push({ type: 'board_skill', payload: msg.payload || {} });
+              return;
             }
-            tickBoardCooldowns(state.turn);
-            state.turn = state.turn === 'w' ? 'b' : 'w';
-            updateTurnBadge();
+            this.applyBoardSkill(msg.payload || {});
             return;
           }
           if (msg.type === 'duel_end') {
@@ -1899,7 +1923,8 @@
 
             if (type) {
               const baseHp = Math.round(PIECE_STATS[type].hp * hpMult);
-              const eq = (color === 'w' && type !== 'k') ? (state.equippedOverrides[type] || null) : null;
+              const mySide = state.mode === 'friend' ? state.playerSide : 'w';
+              const eq = (color === mySide && type !== 'k') ? (state.equippedOverrides[type] || null) : null;
               const specialId = eq ? eq.id : null;
               const specialStar = eq ? eq.star : 0;
               const mesh = createPieceMesh(type, color);
@@ -2348,6 +2373,7 @@
           openNextRoguelikeDraft();
         } else {
           scheduleAiTurn();
+          roomSync.flushPendingMoves();
         }
       }
 
@@ -3261,35 +3287,30 @@
             : 'mode-toggle-btn py-2.5 rounded-xl border text-xs font-black bg-slate-900/75 text-slate-200 border-white/15';
         });
       }
-      document.querySelectorAll('.mode-toggle-btn').forEach(btn => {
-        btn.onclick = () => {
-          state.gameMode = btn.dataset.gameMode === 'roguelike' ? 'roguelike' : 'normal';
-          syncGameModeButtons();
-          showToast(state.gameMode === 'roguelike' ? '로그라이크 모드 선택됨' : '일반 모드 선택됨');
-        };
-      });
-      syncGameModeButtons();
 
-      document.getElementById('btn-play').onclick = () => setLobbyStep('mode');
-      document.getElementById('btn-create-room').onclick = () => setLobbyStep('host');
-      document.getElementById('btn-join-room-open').onclick = () => {
-        setLobbyStep('join');
-        document.getElementById('join-code-input').focus();
-      };
-      document.getElementById('btn-ai-menu').onclick = () => setLobbyStep('ai');
-      document.querySelectorAll('[data-back]').forEach(btn => { btn.onclick = () => setLobbyStep(btn.dataset.back); });
-      document.querySelectorAll('.ai-diff').forEach(btn => {
-        btn.onclick = () => { state.mode = 'ai'; state.aiDiff = btn.dataset.ai; startGameSession(); };
-      });
+      function syncWaitingRoomPermissions() {
+        const startBtn = document.getElementById('btn-start-friend-game');
+        if (!startBtn) return;
+        const isHost = state.mode !== 'friend' || state.playerSide === 'w';
+        startBtn.disabled = !isHost;
+        startBtn.classList.toggle('opacity-50', !isHost);
+        startBtn.classList.toggle('cursor-not-allowed', !isHost);
+        startBtn.textContent = isHost ? '게임 시작' : '방장 시작 대기 중';
+      }
+
       document.getElementById('btn-friend-room').onclick = () => {
         state.mode = 'friend';
         state.playerSide = 'w';
         state.roomCode = genRoomCode();
         roomSync.lastSeq = Date.now();
         roomSync.roomJoined = false;
+        roomSync.pendingRemoteMoves = [];
         roomSync.startPolling();
+        syncWaitingRoomPermissions();
         document.getElementById('room-code-display').textContent = state.roomCode;
-        document.getElementById('room-status-text').textContent = '친구가 코드를 입력해 입장하기를 기다리는 중...';
+        document.getElementById('room-status-text').textContent = roomSync.relayBaseUrl
+          ? '친구가 코드를 입력해 입장하기를 기다리는 중...'
+          : '친구가 코드를 입력해 입장하기를 기다리는 중... (다른 기기 동기화용 릴레이 URL 미설정)';
         setLobbyStep('waiting');
       };
       document.getElementById('btn-simulate-friend').onclick = () => {
@@ -3297,7 +3318,13 @@
         document.getElementById('room-status-text').textContent = '한 명이 참여했습니다.';
         showToast('한 명이 참여했습니다.');
       };
-      document.getElementById('btn-start-friend-game').onclick = () => startGameSession(false);
+      document.getElementById('btn-start-friend-game').onclick = () => {
+        if (state.mode === 'friend' && state.playerSide !== 'w') {
+          showToast('게임 시작은 방장만 할 수 있습니다.');
+          return;
+        }
+        startGameSession(false);
+      };
 
       const joinInput = document.getElementById('join-code-input');
       joinInput.addEventListener('input', () => {
@@ -3311,7 +3338,9 @@
         state.roomCode = code;
         roomSync.lastSeq = Date.now() - 5000;
         roomSync.roomJoined = true;
+        roomSync.pendingRemoteMoves = [];
         roomSync.startPolling();
+        syncWaitingRoomPermissions();
         roomSync.send('join', { code });
         document.getElementById('room-code-display').textContent = state.roomCode;
         document.getElementById('room-status-text').textContent = '방에 입장했습니다. 방장이 게임을 시작할 때까지 대기 중...';
